@@ -26,10 +26,23 @@ enough. Both maps can be requested in the same run (`/tbgeo/fibermap` and
 WriteTowerMap: wrote <N> tower rows to '<path>' (<Ncol> columns x <Nrow> rows).
 ```
 
+The map can also be produced interactively, without simulating any event (see
+[`FiberMap.md`](FiberMap.md) for details):
+
+```
+./DREMTubes -u tcsh -t 1
+/tbgeo/towermap towers.csv
+/run/initialize
+exit
+```
+
 ## Reference frame and conventions
 
-- Coordinates are the **module centre** in the **calorimeter-surface frame with no rotation
-  applied** (neither the platform tilt nor the `irot` 90° module rotation). Units are mm.
+- Coordinates are the **module centre** in the **calorimeter-surface frame**, without the
+  platform tilt. Units are mm.
+- With the internal 90° module rotation (`irot = true` in `DREMTubesGeoPar.hh`) the module
+  footprint is rotated too: `module_dx` / `module_dy` are the width / height **after** the
+  rotation (i.e. swapped with respect to `irot = false`).
 - `global_row` / `global_col` are **geometric ranks** of the tower centres, origin
   **bottom-left** (`global_row = 0` = smallest `y`, `global_col = 0` = smallest `x`), the
   same convention as the fiber map.
@@ -41,8 +54,8 @@ WriteTowerMap: wrote <N> tower rows to '<path>' (<Ncol> columns x <Nrow> rows).
 | `tower_id` | int | Tower/module ID (`modflag` value = module copy number). |
 | `readout` | string | `SiPM` if the tower is in `SiPMMod[]`, otherwise `PMT`. |
 | `sipm_slot` | int | 0-based position of the tower in `SiPMMod[]` (the `SiPMTower` index), or `-1` for PMT towers. |
-| `x` | float (mm) | Tower centre x (calorimeter frame, no rotation). |
-| `y` | float (mm) | Tower centre y (calorimeter frame, no rotation). |
+| `x` | float (mm) | Tower centre x (calorimeter frame, no platform tilt). |
+| `y` | float (mm) | Tower centre y (calorimeter frame, no platform tilt). |
 | `global_row` | int | Geometric rank of `y` over all towers; `0` = bottom. |
 | `global_col` | int | Geometric rank of `x` over all towers; `0` = left. |
 | `mod_grid_col` | int | Column of the tower in the calorimeter module grid (raw loop index). |
@@ -51,8 +64,8 @@ WriteTowerMap: wrote <N> tower rows to '<path>' (<Ncol> columns x <Nrow> rows).
 | `output_cher_vector` | string | Output vector for the Cherenkov signal: `VectorSignalsCher` (SiPM) or `VecCPMT` (PMT). |
 | `output_index_base` | int | Base index of this tower in its output vectors (see below). |
 | `n_fibers` | int | Total number of tubes in the tower, `NofFiberscolumn*NofFibersrow` (scintillating + Cherenkov). |
-| `module_dx` | float (mm) | Module footprint width (x). |
-| `module_dy` | float (mm) | Module footprint height (y). |
+| `module_dx` | float (mm) | Module footprint width (x), after the `irot` rotation. |
+| `module_dy` | float (mm) | Module footprint height (y), after the `irot` rotation. |
 | `module_z` | float (mm) | Longitudinal length of the module/fibers (`moduleZ`). |
 
 ### `output_index_base` semantics
@@ -86,11 +99,3 @@ colored and/or labeled by any column:
 python analysis/plot_towers.py towers.csv --color readout --label tower_id
 python analysis/plot_towers.py towers.csv --color output_index_base --cmap plasma -o towers.png
 ```
-
-### Note on the active geometry
-
-In the currently compiled `modflag` block, tower id `1` is assigned to **two** physical
-modules (grid rows 1 and 4) and id `11` is unused. The tower map lists both `tower_id = 1`
-rows (different `y` / `mod_grid_row`); note that their PMT signals therefore add into the
-same `VecSPMT[1]` / `VecCPMT[1]` entry. This is a property of the geometry configuration,
-not of the map.

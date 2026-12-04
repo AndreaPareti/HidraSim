@@ -1224,8 +1224,9 @@ G4VPhysicalVolume* DREMTubesDetectorConstruction::DefineVolumes() {
 // PMT-readout towers are skipped. Fibers are placed once into a shared module
 // volume, so we cross the recorded fiber-local table (fFiberLocals) with every
 // SiPM module placement (fModulePlacements). Coordinates are in the
-// calorimeter-surface frame with NO rotation applied (neither the platform tilt,
-// which lives above this frame, nor the irot 90 deg module rotation).
+// calorimeter-surface frame, without the platform tilt (which lives above this
+// frame). The irot 90 deg module rotation IS applied to the fiber positions;
+// local_row/local_col stay in the (unrotated) module frame.
 //
 void DREMTubesDetectorConstruction::WriteFiberMap() const {
 
@@ -1234,8 +1235,12 @@ void DREMTubesDetectorConstruction::WriteFiberMap() const {
         return;
     }
 
-    auto globalX = [](const ModulePlacement& m, const FiberLocal& f){ return m.mx + f.lx; };
-    auto globalY = [](const ModulePlacement& m, const FiberLocal& f){ return m.my + f.ly; };
+    // With irot the module is placed rotated by +90 deg around z (rotateZ(90 deg)),
+    // which maps a module-local offset (lx,ly) to (-ly,lx).
+    auto globalX = [](const ModulePlacement& m, const FiberLocal& f){
+        return irot ? m.mx - f.ly : m.mx + f.lx; };
+    auto globalY = [](const ModulePlacement& m, const FiberLocal& f){
+        return irot ? m.my + f.lx : m.my + f.ly; };
 
     // Geometric row/column: rank the distinct x (column) and y (row) positions of
     // the SiPM fibers only. Two positions closer than tol are the same row/column;
@@ -1313,7 +1318,8 @@ void DREMTubesDetectorConstruction::WriteFiberMap() const {
 // Write one CSV row per active tower of the calorimeter (both SiPM and PMT).
 //
 // One row per recorded module placement (fModulePlacements). Coordinates are the
-// module centre in the calorimeter-surface frame with NO rotation applied.
+// module centre in the calorimeter-surface frame, without the platform tilt.
+// With irot the module footprint (module_dx, module_dy) is swapped.
 //
 void DREMTubesDetectorConstruction::WriteTowerMap() const {
 
@@ -1376,7 +1382,8 @@ void DREMTubesDetectorConstruction::WriteTowerMap() const {
             << scinVec << ',' << cherVec << ','
             << indexBase << ','
             << nFibers << ','
-            << fModuleX << ',' << fModuleY << ','
+            << (irot ? fModuleY : fModuleX) << ','   //footprint after the irot 90 deg rotation
+            << (irot ? fModuleX : fModuleY) << ','
             << moduleZ << '\n';
         ++nrows;
     }

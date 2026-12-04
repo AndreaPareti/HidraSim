@@ -27,12 +27,31 @@ relative to the working directory. On completion the program prints:
 WriteFiberMap: wrote <N> SiPM fiber rows to '<path>' (<Ncol> columns x <Nrow> rows).
 ```
 
+The maps can also be produced interactively, without simulating any event: start the
+program with a terminal session (`-u tcsh` avoids opening the GUI; `-t 1` uses a single
+thread) and give the commands at the Geant4 prompt before initializing:
+
+```
+./DREMTubes -u tcsh -t 1
+/tbgeo/fibermap fibers.csv
+/tbgeo/towermap towers.csv
+/run/initialize
+exit
+```
+
+The map commands are accepted only before `/run/initialize` (PreInit state); after
+initialization they are rejected with "Illegal application state".
+
 ## Reference frame and conventions
 
-- Coordinates are given in the **calorimeter-surface frame with no rotation applied**:
-  neither the test-beam platform tilt (`/tbgeo/vertrot`, `/tbgeo/horizrot`) nor the
-  internal 90° module rotation (`irot`) affect the values. `x` is horizontal, `y` is
-  vertical, both in **mm**.
+- Coordinates are given in the **calorimeter-surface frame**, without the test-beam
+  platform tilt (`/tbgeo/vertrot`, `/tbgeo/horizrot`), which does not affect the values.
+  `x` is horizontal, `y` is vertical, both in **mm**.
+- The internal 90° module rotation (`irot = true` in `DREMTubesGeoPar.hh`) **is** applied
+  to `x` / `y`: a fiber at module-local offset `(lx, ly)` is written at
+  `(module_x - ly, module_y + lx)`, as placed by Geant4. `local_row` / `local_col` always
+  refer to the unrotated module frame (fiber row/column inside the module), so with
+  `irot = true` `local_row` increases towards **-x** and `local_col` towards **+y**.
 - `global_row` / `global_col` are **geometric ranks**: all distinct `y` (resp. `x`)
   positions of the SiPM fibers are sorted, and each fiber gets the index of its position.
   Origin is **bottom-left**: `global_row = 0` is the smallest `y` (bottom),
@@ -51,12 +70,12 @@ WriteFiberMap: wrote <N> SiPM fiber rows to '<path>' (<Ncol> columns x <Nrow> ro
 | `output_index` | int | Index into the output vector for this fiber, exactly as filled by the stepping action: `SiPMTower * NoFibersTower + copynumber`. Range `0 .. NoFibersTower*NoModulesSiPM - 1`. |
 | `output_vector` | string | Which output vector this fiber fills: `VectorSignals` (scintillating) or `VectorSignalsCher` (Cherenkov). |
 | `fiber_type` | char | `S` = scintillating, `C` = Cherenkov. Equivalent to `output_vector`. |
-| `x` | float (mm) | Global x in the calorimeter-surface frame (no rotation). |
-| `y` | float (mm) | Global y in the calorimeter-surface frame (no rotation). |
+| `x` | float (mm) | Global x in the calorimeter-surface frame (no platform tilt; `irot` applied). |
+| `y` | float (mm) | Global y in the calorimeter-surface frame (no platform tilt; `irot` applied). |
 | `global_row` | int | Geometric rank of `y` over all SiPM fibers; `0` = bottom. |
 | `global_col` | int | Geometric rank of `x` over all SiPM fibers; `0` = left. |
-| `local_row` | int | Row index within the module, `0` = bottom. Equal to the fiber row index (`0 .. NofFibersrow-1`). |
-| `local_col` | int | Column index within the module, `0` = left. Equal to `NofFiberscolumn-1 - column`. |
+| `local_row` | int | Row index within the (unrotated) module, `0` = bottom. Equal to the fiber row index (`0 .. NofFibersrow-1`). |
+| `local_col` | int | Column index within the (unrotated) module, `0` = left. Equal to `NofFiberscolumn-1 - column`. |
 | `tower_id` | int | Tower/module ID (`modflag` value), i.e. the module copy number. |
 | `mod_grid_col` | int | Column of the module in the calorimeter module grid. |
 | `mod_grid_row` | int | Row of the module in the calorimeter module grid. |
