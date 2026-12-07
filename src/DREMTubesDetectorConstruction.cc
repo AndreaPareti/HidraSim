@@ -972,6 +972,32 @@ G4VPhysicalVolume* DREMTubesDetectorConstruction::DefineVolumes() {
     //G4VPhysicalVolume* physi_SiPM[NofFiberscolumn][NofFibersrow];  
     //G4LogicalBorderSurface* logic_OpSurface_defaultAir[NofFiberscolumn][NofFibersrow];
 		
+    // The capillary geometries are identical, so construct each logical-volume
+    // tree once and reuse it for all physical placements.
+    auto* logic_S_fiber = constructscinfiber(tolerance,
+                                             tuberadius,
+                                             fiberZ,
+                                             absorberMaterial,
+                                             coreradius,
+                                             coreZ,
+                                             ScinMaterial,
+                                             claddingradiusmin,
+                                             claddingradiusmax,
+                                             claddingZ,
+                                             CherMaterial);
+
+    auto* logic_C_fiber = constructcherfiber(tolerance,
+                                             tuberadius,
+                                             fiberZ,
+                                             absorberMaterial,
+                                             coreradius,
+                                             coreZ,
+                                             CherMaterial,
+                                             claddingradiusmin,
+                                             claddingradiusmax,
+                                             claddingZ,
+                                             CladCherMaterial);
+
     G4int copynumber = 0;
 
     for(int column=0; column<NofFiberscolumn; column++){
@@ -1010,17 +1036,6 @@ G4VPhysicalVolume* DREMTubesDetectorConstruction::DefineVolumes() {
                 copynumber = ((NofFibersrow/2)*column+row/2);
                 //Record this scintillating fiber (local to the module) for the per-fiber map
                 fFiberLocals.push_back({'S', column, row, copynumber, S_x, S_y, S_name});
-                auto logic_S_fiber = constructscinfiber(tolerance,
-                                                        tuberadius,
-                                                        fiberZ,
-                                                        absorberMaterial,
-                                                        coreradius,
-                                                        coreZ,
-                                                        ScinMaterial,
-                                                        claddingradiusmin,
-                                                        claddingradiusmax,
-                                                        claddingZ,
-                                                        CherMaterial);
                 // Tubes with scintillating fiber placement
                 //
                 /*physi_S_fiber[column][row] =*/ new G4PVPlacement(0,
@@ -1089,17 +1104,6 @@ G4VPhysicalVolume* DREMTubesDetectorConstruction::DefineVolumes() {
                 //Record this Cherenkov fiber (local to the module) for the per-fiber map
                 fFiberLocals.push_back({'C', column, row, copynumber, C_x, C_y, C_name});
 
-                auto logic_C_fiber = constructcherfiber(tolerance,
-                                                        tuberadius,
-                                                        fiberZ,
-                                                        absorberMaterial,
-                                                        coreradius,
-                                                        coreZ,
-                                                        CherMaterial,
-                                                        claddingradiusmin,
-                                                        claddingradiusmax,
-                                                        claddingZ,
-                                                        CladCherMaterial);
                 /*physi_C_fiber[column][row] =*/ new G4PVPlacement(0,
                                                          vec_C_fiber,
                                                          logic_C_fiber,
