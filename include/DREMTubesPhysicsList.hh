@@ -28,13 +28,16 @@ class DREMTubesPhysicsList : public G4VModularPhysicsList{
         //
         virtual ~DREMTubesPhysicsList();
     
+        const G4String& GetReferenceListName() const { return fReferenceListName; }
+
         DREMTubesOpticalPhysics* OpPhysics;
     
         G4bool AbsorptionOn;
     
     private:
         
-        G4bool fFullOptic;   
+        G4bool fFullOptic;
+        G4String fReferenceListName;
 
 };
 

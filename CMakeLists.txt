@@ -21,6 +21,7 @@ if(WITH_GEANT4_UIVIS)
 else()
   find_package(Geant4 REQUIRED)
 endif()
+find_package(nlohmann_json 3.2.0 REQUIRED)
 
 # Setup Geant4 include directories and prohect include directories
 #
@@ -35,7 +36,7 @@ file(GLOB headers ${PROJECT_SOURCE_DIR}/include/*.hh)
 # Add the executable and link it to the Geant4 libraries
 #
 add_executable(DREMTubes DREMTubes.cc ${sources} ${headers})
-target_link_libraries(DREMTubes ${Geant4_LIBRARIES})
+target_link_libraries(DREMTubes ${Geant4_LIBRARIES} nlohmann_json::nlohmann_json)
 
 # Copy all scripts to the build directory 
 #

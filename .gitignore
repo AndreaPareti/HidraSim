@@ -1,6 +1,8 @@
 build/
 build-container/
 *.root
+*.metadata.json
+*.metadata.json.tmp
 *.csv
 analysis/*.root
 .devcontainer/.env

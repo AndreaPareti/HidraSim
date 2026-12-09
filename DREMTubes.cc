@@ -10,6 +10,7 @@
 #include "DREMTubesDetectorConstruction.hh"
 #include "DREMTubesActionInitialization.hh"
 #include "DREMTubesPhysicsList.hh"
+#include "DREMTubesRunMetadata.hh"
 
 // Includers from Geant4
 //
@@ -113,6 +114,7 @@ int main(int argc, char** argv) {
 
     // Get the pointer to the User Interface manager
     auto UImanager = G4UImanager::GetUIpointer();
+    hidra_run_metadata::Initialize();
 
     // Process macro or start UI session
     //

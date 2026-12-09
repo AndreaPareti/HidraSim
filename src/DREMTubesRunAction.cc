@@ -8,6 +8,8 @@
 //Includers from project files
 //
 #include "DREMTubesRunAction.hh"
+#include "DREMTubesRunMetadata.hh"
+#include "G4Exception.hh"
 #include "DREMTubesEventAction.hh"
 
 //Includers from Geant4
@@ -112,6 +114,17 @@ DREMTubesRunAction::~DREMTubesRunAction(){
 //Define BeginOfRunAction() and EndOfRunAction() methods
 //
 void DREMTubesRunAction::BeginOfRunAction( const G4Run* Run )  {
+
+    if (IsMaster()) {
+        try {
+            hidra_run_metadata::Write(*Run);
+        } catch (const std::exception& error) {
+            G4ExceptionDescription message;
+            message << "Cannot write metadata for run " << Run->GetRunID() << ": " << error.what();
+            G4Exception("DREMTubesRunAction::BeginOfRunAction", "RunMetadataWrite",
+                        FatalException, message);
+        }
+    }
 
     //Save random seeds (optional)
     //

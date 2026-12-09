@@ -144,6 +144,8 @@ void DREMTubesGeoMessenger::SetNewValue(G4UIcommand* command, G4String newValue)
 const G4double sq3=1.733;
 const G4double sq3m1=sq3/3.;
 
+G4double DREMTubesDetectorConstruction::GetPackingFactor() const { return sq3; }
+
 //Constructor
 //
 DREMTubesDetectorConstruction::DREMTubesDetectorConstruction()
@@ -170,6 +172,10 @@ G4VPhysicalVolume* DREMTubesDetectorConstruction::Construct() {
 }
 
 G4VPhysicalVolume* DREMTubesDetectorConstruction::DefineVolumes() {
+    fConstructedXshift = fXshift;
+    fConstructedYshift = fYshift;
+    fConstructedOrzrot = fOrzrot;
+    fConstructedVerrot = fVerrot;
 
     //--------------------------------------------------
     //Define Elements, Mixtures and Materials

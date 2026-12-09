@@ -81,6 +81,12 @@ class DREMTubesDetectorConstruction : public G4VUserDetectorConstruction {
         G4int GetSiPMID(const G4int& cpno ) const; 
         G4int GetSiPMTower(const G4int& town ) const;
 
+        G4double GetTubeRadius() const { return fTubeRadius; }
+        G4double GetPackingFactor() const;
+        G4double GetConstructedXshift() const { return fConstructedXshift; }
+        G4double GetConstructedYshift() const { return fConstructedYshift; }
+        G4double GetConstructedOrzrot() const { return fConstructedOrzrot; }
+        G4double GetConstructedVerrot() const { return fConstructedVerrot; }
         G4double GetXshift() const {return fXshift;};
         G4double GetYshift() const {return fYshift;};
         G4double GetOrzrot() const {return fOrzrot;};
@@ -144,6 +150,10 @@ class DREMTubesDetectorConstruction : public G4VUserDetectorConstruction {
         //Parameters selectable via UI
         //
         G4double fXshift{0.}, fYshift{0.}, fVerrot{0.}, fOrzrot{0.};
+        // Alignment used by the last geometry construction. Idle-state UI
+        // changes can otherwise describe settings not yet applied to volumes.
+        G4double fConstructedXshift{0.}, fConstructedYshift{0.};
+        G4double fConstructedVerrot{0.}, fConstructedOrzrot{0.};
 
         //Paths for the geometry maps; empty = disabled
         //
