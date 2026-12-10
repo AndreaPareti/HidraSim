@@ -38,6 +38,23 @@ file(GLOB headers ${PROJECT_SOURCE_DIR}/include/*.hh)
 add_executable(DREMTubes DREMTubes.cc ${sources} ${headers})
 target_link_libraries(DREMTubes ${Geant4_LIBRARIES} nlohmann_json::nlohmann_json)
 
+# Embed the source revision in the executable. Check on every build so commits
+# and local edits are noticed without having to reconfigure CMake.
+find_package(Git QUIET)
+set(DREMTubes_GIT_HEADER "${PROJECT_BINARY_DIR}/generated/DREMTubesGitVersion.hh")
+add_custom_target(DREMTubesGitVersion
+  COMMAND "${CMAKE_COMMAND}"
+    "-DDREMTUBES_SOURCE_DIR=${PROJECT_SOURCE_DIR}"
+    "-DDREMTUBES_GIT_HEADER=${DREMTubes_GIT_HEADER}"
+    "-DGIT_EXECUTABLE=${GIT_EXECUTABLE}"
+    -P "${PROJECT_SOURCE_DIR}/cmake/GenerateGitVersion.cmake"
+  BYPRODUCTS "${DREMTubes_GIT_HEADER}"
+  VERBATIM
+  )
+add_dependencies(DREMTubes DREMTubesGitVersion)
+target_include_directories(DREMTubes PRIVATE "${PROJECT_BINARY_DIR}/generated")
+target_compile_definitions(DREMTubes PRIVATE DREMTUBES_HAS_GIT_VERSION)
+
 # Copy all scripts to the build directory 
 #
 set(DREMTubes_SCRIPTS

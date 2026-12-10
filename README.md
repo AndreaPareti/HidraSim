@@ -64,6 +64,7 @@ N.B.: Every time ./DREMTubes is launched, it will start from Run 0, and overwrit
 
 | JSON group | Contents |
 | --- | --- |
+| `software` | Full build-time Git commit (`git_commit`) and whether tracked files had staged or unstaged changes (`edited_over_last_commit`). |
 | `commands_through_run_start` | Chronological Geant4 command history, including commands executed by nested macros. The current `/run/beamOn` command is included. |
 | `geometry` | Module/fibre counts, dimensions, packing factor, module/readout maps, module orientation, ancillary detector settings, and constructed shifts/tilts. |
 | `physics` | Selected reference physics list and registered optical-photon processes with their activation status on the master. |
@@ -73,6 +74,20 @@ The file also identifies the run, requested event count, worker count, and JSON
 schema version. Parameter names include their units (mm, MeV, and degrees where
 applicable). The packing factor is the actual value used by the geometry,
 including its existing numerical approximation.
+
+CMake captures the Git information on every executable build, so the usual
+build and run commands stay the same. Untracked files do not affect
+`edited_over_last_commit`. Rebuild after source changes to update the embedded
+information; running an existing executable reports its original build information even
+after a checkout change or when copied to another machine. Git is not needed
+at runtime. A build with local edits identifies its base commit; reproducing
+its exact source also requires preserving or committing those edits.
+
+Git is optional at build time. If Git or repository information is unavailable,
+the build emits a warning and the Git fields are `null`. If only detection of
+local edits fails, the commit is retained and `edited_over_last_commit` is
+`null`. Legacy non-CMake builds report both fields as `null`. This additive metadata extension
+keeps `schema_version` at 1.
 
 Seed-setting commands are retained in the command history along with the other
 macro commands. No separate RNG state is recorded.

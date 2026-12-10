@@ -6,6 +6,10 @@
 #include "DREMTubesPhysicsList.hh"
 #include "DREMTubesSignalHelper.hh"
 
+#ifdef DREMTUBES_HAS_GIT_VERSION
+#include "DREMTubesGitVersion.hh"
+#endif
+
 #include "G4OpticalPhoton.hh"
 #include "G4ProcessManager.hh"
 #include "G4Run.hh"
@@ -24,6 +28,18 @@
 namespace {
 
 using Json = nlohmann::json;
+
+Json GetSoftware()
+{
+    Json software = {{"git_commit", nullptr}, {"edited_over_last_commit", nullptr}};
+#ifdef DREMTUBES_HAS_GIT_VERSION
+    if (DREMTUBES_GIT_COMMIT[0] != '\0') software["git_commit"] = DREMTUBES_GIT_COMMIT;
+    if (DREMTUBES_EDITED_OVER_LAST_COMMIT >= 0) {
+        software["edited_over_last_commit"] = DREMTUBES_EDITED_OVER_LAST_COMMIT != 0;
+    }
+#endif
+    return software;
+}
 
 Json GetCommands()
 {
@@ -113,6 +129,7 @@ void hidra_run_metadata::Write(const G4Run& run)
 
     const Json metadata = {
         {"schema_version", 1},
+        {"software", GetSoftware()},
         {"run_id", run.GetRunID()},
         {"threads", manager->GetNumberOfThreads()},
         {"requested_events", manager->GetNumberOfEventsToBeProcessed()},
