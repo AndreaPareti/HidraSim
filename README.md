@@ -21,10 +21,12 @@
       </ul>
     </li>
     <li><a href="#available-datasets-and-analyses">Available datasets and analyses</a></li>
+    <li><a href="#run-metadata">Run metadata printout</a></li>
     <li><a href="#output-variables">Output variables</a></li>
     <li>
       <a href="#how-to">How to</a>
       <ul>
+        <li><a href="#rotate-and-shift-calorimeter">Rotate and shift calorimeter</a></li>
         <li><a href="#build-compile-and-execute-on-maclinux">Build, compile and execute on Mac/Linux</a></li>
         <li><a href="#build-compile-and-execute-on-lxplus">Build, compile and execute on lxplus</a></li>
         <li><a href="#submit-a-job-with-htcondor-on-lxplus">Submit a job with HTCondor on lxplus</a></li>
@@ -56,10 +58,7 @@ The project targets a standalone Geant4 simulation of the Dual-Readout tubes-bas
 <!-- Output variables: -->
 ## Run metadata
 
-Each run also writes `DREMTubesout_Run<runID>.metadata.json` beside its ROOT
-output. The master thread writes this once at run start, after setup commands
-and before event processing. A scan with several `/run/beamOn` commands gets
-a separate snapshot of the commands and detector configuration for each run.
+Each run also writes `DREMTubesout_Run<runID>.metadata.json` beside its ROOT output. The master thread writes this once at run start, after setup commands and before event processing. A scan with several `/run/beamOn` commands gets a separate snapshot of the commands and detector configuration for each run.
 N.B.: Every time ./DREMTubes is launched, it will start from Run 0, and overwrite previous ROOT output and metadata files.
 
 | JSON group | Contents |
@@ -70,27 +69,14 @@ N.B.: Every time ./DREMTubes is launched, it will start from Run 0, and overwrit
 | `physics` | Selected reference physics list and registered optical-photon processes with their activation status on the master. |
 | `signal_helper_defaults` | Birks constant, scintillation/Cherenkov PE yields, and attenuation lengths read from the same constants used by the fast signal calculations. The yields currently apply to both PMTs and SiPMs. |
 
-The file also identifies the run, requested event count, worker count, and JSON
-schema version. Parameter names include their units (mm, MeV, and degrees where
-applicable). The packing factor is the actual value used by the geometry,
-including its existing numerical approximation.
+The file also identifies the run, requested event count, worker count, and JSON schema version. Parameter names include their units (mm, MeV, and degrees where applicable). The packing factor is the actual value used by the geometry to buile the hexagonal module contour, including its existing numerical approximation.
 
-CMake captures the Git information on every executable build, so the usual
-build and run commands stay the same. Untracked files do not affect
-`edited_over_last_commit`. Rebuild after source changes to update the embedded
-information; running an existing executable reports its original build information even
-after a checkout change or when copied to another machine. Git is not needed
-at runtime. A build with local edits identifies its base commit; reproducing
-its exact source also requires preserving or committing those edits.
+CMake captures the Git information on every executable build, so the usual build and run commands stay the same. Untracked files do not affect `edited_over_last_commit`. Rebuild after source changes to update the embedded information.
 
-Git is optional at build time. If Git or repository information is unavailable,
-the build emits a warning and the Git fields are `null`. If only detection of
-local edits fails, the commit is retained and `edited_over_last_commit` is
-`null`. Legacy non-CMake builds report both fields as `null`. This additive metadata extension
-keeps `schema_version` at 1.
+Git is optional at build time. If Git or repository information is unavailable, the build emits a warning and the Git fields are `null`. If only detection of local edits fails, the commit is retained and `edited_over_last_commit` is
+`null`. Legacy non-CMake builds report both fields as `null`.
 
-Seed-setting commands are retained in the command history along with the other
-macro commands. No separate RNG state is recorded.
+Seed-setting commands are retained in the command history along with the other macro commands. No separate RNG state is recorded.
 
 Geometry shifts and angles describe the last volume construction. Changing a
 `/tbgeo/` setting after initialization does not itself rebuild the geometry;
@@ -100,9 +86,7 @@ the alignment actually used by the constructed volumes.
 Metadata is written through a temporary file; a write or rename failure stops
 the run with an explicit error. The writer uses the header-only `nlohmann/json`
 library, which is required at build time and adds no shared library dependency
-for simulation jobs. Event branches and simulation defaults are unchanged.
-CaloSD time/distance binning and SD timing settings will extend this metadata
-when that separate contribution is included.
+for simulation jobs.
 
 ## Output variables
 
