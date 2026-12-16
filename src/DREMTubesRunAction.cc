@@ -38,6 +38,7 @@ DREMTubesRunAction::DREMTubesRunAction( DREMTubesEventAction* eventAction )
     auto analysisManager = G4AnalysisManager::Instance();
     analysisManager->SetVerboseLevel( 1 );
     analysisManager->SetNtupleMerging( 1 );
+    analysisManager->SetBasketEntries(100);
 
     //Using ROOT as analysisManager type, print it
     //
