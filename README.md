@@ -80,7 +80,7 @@ The parameters controlling the simulated detector response are not stored in the
 | `EnergyDepCalo` | MeV | Energy deposited in the calorimeter. It is the sum of `VecTowerE` (steel tubes, fiber cladding and core of all towers) plus the energy deposited in the air of the calorimeter structure (gaps between the tubes inside the modules and the `Calorimeter`/`CalorimeterBox` envelopes; about 0.5 MeV for a 20 GeV electron). The world volume, preshower volumes, leakage counters (`leakbox`), truth-leakage absorber volumes, and the backscattering detector plane (`truthLeakFront`) are excluded. Invisible energy and energy escaping the detector (see `EscapedEnergyl`, `EscapedEnergyd`, `BackscatterEnergy`) are not included. |
 | `PrimaryParticleEnergy` | MeV | Kinetic energy of the primary particle, saved from the primary track at its first step. |
 | `PrimaryPDGID` | dimensionless | PDG particle ID of the primary particle. |
-| `BackscatterEnergy` | MeV | Sum of the kinetic energies of all tracks crossing the backscattering detector plane `truthLeakFront` towards the beam source, regardless of particle species. The kinetic energy is evaluated at the boundary crossing, and each track is killed after being counted. |
+| `BackscatterEnergy` | MeV | Sum of the kinetic energies of all tracks crossing the backscattering detector plane `truthLeakFront` moving upstream along the calorimeter axis, regardless of particle species. The kinetic energy is evaluated at the boundary crossing, and each track is killed after being counted. |
 | `EscapedEnergyl` | MeV | Sum of kinetic energies of tracks entering the lateral truth-leakage absorber volume `leakageabsorberl`; the track is killed after being counted. |
 | `EscapedEnergyd` | MeV | Sum of kinetic energies of tracks entering the longitudinal/downstream truth-leakage absorber volume `leakageabsorberd`; the track is killed after being counted. |
 | `PSEnergy` | MeV | Total energy deposited in the preshower scintillator and lead volumes (if included in the simulation inside include/DREMTubesGeoPar.hh). |
@@ -108,7 +108,7 @@ The vector lengths depend on the geometry selected in `include/DREMTubesGeoPar.h
 | `PreShowerIn` | Enables or disables construction of the preshower volumes. If disabled, `PSEnergy` remains zero. |
 | `LeakageCounterIn` | Enables or disables construction of the `leakbox` leakage counters. If disabled, `VecLeakCounter` is still created but remains zero. |
 | `TruthLeakageIn` | Enables or disables the truth-leakage absorber volumes used by `EscapedEnergyl` and `EscapedEnergyd`. If disabled, those variables remain zero. |
-| `BackscatterIn` | Enables or disables the backscattering detector plane (`truthLeakFront`) used by `BackscatterEnergy`. If disabled, `BackscatterEnergy` remains zero. |
+| `BackscatterIn` | Enables or disables the backscattering detector plane (`truthLeakFront`) used by `BackscatterEnergy`. If disabled, `BackscatterEnergy` remains zero. **Note**: if the backscattering detector is active and `PreShowerIn` is enabled, the PreShower detector won't measure the contribution of backscattered particles, since they are killed before reaching the PreShower counter. |
 | `moduleZ` | Longitudinal length of each calorimeter module and of the fibers inside it. |
 | `irot` | Selects the orientation used when placing the module grid; it swaps the module x/y footprint used for calorimeter sizing and module placement. |
 

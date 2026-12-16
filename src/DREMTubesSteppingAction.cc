@@ -97,7 +97,7 @@ void DREMTubesSteppingAction::AuxSteppingAction( const G4Step* step ) {
     // Backscattering particles
     const auto* preStep = step->GetPreStepPoint();
 
-    if (volume->GetName() == "truthLeakFront" &&
+    if (volume == fDetConstruction->GetBackscatterPV() &&
         preStep->GetStepStatus() == fGeomBoundary) {
 
         G4ThreeVector globalDir = preStep->GetMomentumDirection();
@@ -147,7 +147,7 @@ void DREMTubesSteppingAction::AuxSteppingAction( const G4Step* step ) {
          volume->GetName() != "Preshower_scin" &&
          volume->GetName() != "Preshower_pb" &&
          volume->GetName() != "leakbox" &&
-         volume->GetName() != "truthLeakFront") { fEventAction->Addenergy(edep); }
+         volume != fDetConstruction->GetBackscatterPV() ) { fEventAction->Addenergy(edep); }
    
     if ( step->GetTrack()->GetTrackID() == 1 &&
         step->GetTrack()->GetCurrentStepNumber() == 1){
