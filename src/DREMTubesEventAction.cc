@@ -49,6 +49,7 @@ DREMTubesEventAction::DREMTubesEventAction()
     //EscapedEnergy(0.),
     EscapedEnergyl(0.),
     EscapedEnergyd(0.),
+    BackscatterEnergy(0.),
     PSEnergy(0.),
     VectorSignals(0.),
     VectorSignalsCher(0.),
@@ -97,6 +98,7 @@ void DREMTubesEventAction::BeginOfEventAction(const G4Event* event) {
     //EscapedEnergy = 0.;
     EscapedEnergyl = 0.;
     EscapedEnergyd = 0.;
+    BackscatterEnergy = 0.;
     PSEnergy = 0.;
 
     VectorSignals.clear();
@@ -161,6 +163,9 @@ void DREMTubesEventAction::EndOfEventAction(const G4Event* event) {
     analysisManager->FillNtupleDColumn(ColumnId("EnergyScin"), EnergyScin);
     analysisManager->FillNtupleDColumn(ColumnId("EnergyCher"), EnergyCher);
     analysisManager->FillNtupleDColumn(ColumnId("PSEnergy"), PSEnergy);
+
+    //Backscattering
+    analysisManager->FillNtupleDColumn(ColumnId("BackscatterEnergy"), BackscatterEnergy);
 
     //Leakage energy (l = lateral, d = longitudinal)
     analysisManager->FillNtupleDColumn(ColumnId("EscapedEnergyl"), EscapedEnergyl);

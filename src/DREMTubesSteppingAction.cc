@@ -92,8 +92,33 @@ void DREMTubesSteppingAction::AuxSteppingAction( const G4Step* step ) {
     if ( volume->GetName() == "leakageabsorberd" ){
         fEventAction->AddEscapedEnergyd(step->GetTrack()->GetKineticEnergy());
         step->GetTrack()->SetTrackStatus(fStopAndKill);
-    } 
+    }
 
+    // Backscattering particles
+    const auto* preStep = step->GetPreStepPoint();
+
+    if (volume == fDetConstruction->GetBackscatterPV() &&
+        preStep->GetStepStatus() == fGeomBoundary) {
+
+        G4ThreeVector globalDir = preStep->GetMomentumDirection();
+
+        G4AffineTransform transform =
+            preStep->GetTouchableHandle()
+                ->GetHistory()->GetTopTransform();
+
+        G4ThreeVector localDir =
+            transform.TransformAxis(globalDir);
+
+        if (localDir.z() < 0.) {
+
+            // Particle moving backwards: backscattering
+            fEventAction->AddBackscatterEnergy(
+                preStep->GetKineticEnergy()
+            );
+
+            step->GetTrack()->SetTrackStatus(fStopAndKill);
+        }
+    }
 
     if ( volume->GetName() == "Clad_S_fiber" ||
          volume->GetName() == "Core_S_fiber" ||
@@ -121,7 +146,8 @@ void DREMTubesSteppingAction::AuxSteppingAction( const G4Step* step ) {
          volume != fDetConstruction->GetLeakCntdPV() &&
          volume->GetName() != "Preshower_scin" &&
          volume->GetName() != "Preshower_pb" &&
-         volume->GetName() != "leakbox" ) { fEventAction->Addenergy(edep); }
+         volume->GetName() != "leakbox" &&
+         volume != fDetConstruction->GetBackscatterPV() ) { fEventAction->Addenergy(edep); }
    
     if ( step->GetTrack()->GetTrackID() == 1 &&
         step->GetTrack()->GetCurrentStepNumber() == 1){
