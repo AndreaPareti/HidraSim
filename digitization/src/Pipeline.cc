@@ -54,9 +54,29 @@ void Process(const Arguments& args) {
     } else {
         metadata =
             args.metadata.empty() ? Stored(source, "parameters/SimulationMetadata") : ReadJson(args.metadata);
+        const auto mode = metadata.value("readout", Json::object()).value("smearing", "offline");
+        Require(mode == (input.stepSmeared ? "step" : "offline"),
+                "SD branches disagree with smearing metadata");
+        if (input.stepSmeared) {
+            const auto& defaults = metadata.at("signal_helper_defaults");
+            const double scin = defaults.at("scin_pe_per_MeV");
+            const double cher = defaults.at("cher_pe_per_photon");
+            Require(config.post.pmtScin.yield == scin && config.post.sipmScin.yield == scin &&
+                        config.post.pmtCher.yield == cher && config.post.sipmCher.yield == cher,
+                    "step PE yields are fixed by Geant4; use -smearing offline to vary them");
+            std::cout << "Using step-smeared PE. Skipping offline Poisson sampling.\n";
+        }
         geometry = Geometry::Load(metadata);
         post.emplace(config.post, *geometry);
     }
+    // Keep replay by default for legacy files and raw offline studies.
+    const bool step = metadata.value("readout", Json::object()).value("smearing", "offline") == "step";
+    if (!final)
+        config.output.keepProcessed = true;
+    else if (step && !config.effective.at("output").contains("keep_processed"))
+        config.output.keepProcessed = false;
+    if (step || config.effective.at("output").contains("keep_processed"))
+        config.effective["output"]["keep_processed"] = config.output.keepProcessed;
     if (final)
         sensors.emplace(config);
     std::cout << args.mode << " " << entries << " events from " << args.input << std::endl;

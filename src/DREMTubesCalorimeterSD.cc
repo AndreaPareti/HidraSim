@@ -8,9 +8,10 @@
 #include "DREMTubesSignalHelper.hh"
 
 #include "G4HCofThisEvent.hh"
-#include "G4OpBoundaryProcess.hh"
+#include "G4Event.hh"
+#include "G4Run.hh"
+#include "G4RunManager.hh"
 #include "G4OpticalPhoton.hh"
-#include "G4ProcessManager.hh"
 #include "G4SDManager.hh"
 #include "G4Step.hh"
 #include "G4StepPoint.hh"
@@ -24,21 +25,11 @@
 #include <cmath>
 #include <cstdint>
 
-namespace {
-
-// TEMPORARY LEGACY CROSS-CHECK
-// Set this single switch to false to restore the intended forward-only
-// Cherenkov acceptance. While true, backward-going trapped photons contribute
-// to the photon count. The original angular propagation is preserved below.
-constexpr G4bool kIncludeBackwardCherenkovForLegacyComparison = true;
-//constexpr G4bool kIncludeBackwardCherenkovForLegacyComparison = false;
-
-} // namespace
-
 DREMTubesCalorimeterSD::DREMTubesCalorimeterSD(
     const G4String& name,
-    const G4String& hitsCollectionName)
-    : G4VSensitiveDetector(name)
+    const G4String& hitsCollectionName,
+    G4bool stepSmearing)
+    : G4VSensitiveDetector(name), fStepSmearing(stepSmearing)
 {
     collectionName.insert(hitsCollectionName);
 }
@@ -48,6 +39,16 @@ void DREMTubesCalorimeterSD::Initialize(G4HCofThisEvent* hitCollection)
     fHitsCollection = new DREMTubesCalorimeterHitsCollection(
         SensitiveDetectorName, collectionName[0]);
     fHitLookup.clear();
+
+    // Independent of the transport and legacy RNG, including worker scheduling.
+    if (fStepSmearing) {
+        auto* manager = G4RunManager::GetRunManager();
+        const auto* run = manager ? manager->GetCurrentRun() : nullptr;
+        const auto* event = manager ? manager->GetCurrentEvent() : nullptr;
+        std::seed_seq seed{SmearingSeed, run ? unsigned(run->GetRunID()) : 0u,
+                          event ? unsigned(event->GetEventID()) : 0u};
+        fSmearingEngine.seed(seed);
+    }
 
     if (fHitsCollectionID < 0) {
         const G4String fullCollectionName =
@@ -65,17 +66,10 @@ G4bool DREMTubesCalorimeterSD::ProcessHits(
 {
     const auto touchable = step->GetPreStepPoint()->GetTouchableHandle();
     const G4String& volumeName = touchable->GetVolume()->GetName();
-    //const G4bool isCherenkov = volumeName == "Core_C_fiber";
-    //if (!isCherenkov && volumeName != "Core_S_fiber") {
-    //    return false;
-    //}
     const G4bool isScintillation =
-    volumeName == "Core_S_fiber" ||
-    volumeName == "Clad_S_fiber";
-
+        volumeName == "Core_S_fiber" || volumeName == "Clad_S_fiber";
     const G4bool isCherenkov =
-        volumeName == "Core_C_fiber" ||
-        volumeName == "Clad_C_fiber";
+        volumeName == "Core_C_fiber" || volumeName == "Clad_C_fiber";
 
     if (!isScintillation && !isCherenkov) {
         return false;
@@ -111,64 +105,51 @@ G4bool DREMTubesCalorimeterSD::ProcessHits(
     }
 
     if (energyDeposit > 0.) {
-        const auto* pre = step->GetPreStepPoint();
-        const auto* post = step->GetPostStepPoint();
-
         hit->AddEnergyDeposit(energyDeposit);
-
-        if (!isCherenkov &&
-            step->GetTrack()->GetDefinition() != G4OpticalPhoton::Definition() &&
-            step->GetTrack()->GetDefinition()->GetPDGCharge() != 0.) {
-            const auto* fiber =
-                dynamic_cast<const G4Tubs*>(touchable->GetSolid());
-            if (fiber) {
-                // Use the step midpoint as the production point of the
-                // parameterised scintillation light.
-                const G4ThreeVector globalProductionPosition =
-                    0.5 * (pre->GetPosition() + post->GetPosition());
-                const G4ThreeVector localProductionPosition =
-                    touchable->GetHistory()->GetTopTransform().TransformPoint(
-                        globalProductionPosition);
-                const G4double scintillationDistance = std::max(
-                    0., fiber->GetZHalfLength() - localProductionPosition.z());
-                const G4double scintillationDepositTime =
-                    0.5 * (pre->GetGlobalTime() + post->GetGlobalTime());
-                const G4double emissionDelay = 0.;
-                // Restore exponential emission by replacing the line above with:
-                // const G4double emissionDelay =
-                    // -ScintillationNominalDecayTime * std::log(1. - G4UniformRand());
-                // Also set ScintillationDecayTime to ScintillationNominalDecayTime
-                // in DREMTubesGeoPar.hh so output metadata describes the model.
-                const G4double scintillationProductionTime =
-                    scintillationDepositTime + emissionDelay;
-                const G4double scintillationDriftTime =
-                    scintillationDistance / ScintillationEffectiveVelocity;
-
-                // Store quenched visible energy rather than creating the very
-                // large number of individual scintillation optical photons.
-                // Smearing and light attenuation will be postponed offline to the digitization stage
-                G4double visibleEnergy = energyDeposit;
-                if (step->GetStepLength() > 0.) {
-                    visibleEnergy = DREMTubesSignalHelper::Instance()->ApplyBirks(
-                        energyDeposit, step->GetStepLength());
-                }
-
-                hit->AddScintillationEnergy(
-                    visibleEnergy,
-                    scintillationProductionTime,
-                    scintillationDriftTime,
-                    scintillationDistance);
-            }
-        }
+        if (isScintillation && step->GetTrack()->GetDefinition()->GetPDGCharge() != 0.)
+            RecordScintillation(*hit, *step);
     }
 
+    // The independent legacy readout runs next, even when this draw is zero.
+    // Only the stepping action terminates fibre photons.
     if (trappedPhoton) {
-        hit->CountCherenkovPhoton(
-            productionTime, driftTime, distanceToReadout);
-        step->GetTrack()->SetTrackStatus(fStopAndKill);
+        const auto mean = DREMTubesSignalHelper::Instance()->GetCherPEPerPhoton();
+        const auto count = fStepSmearing ? std::poisson_distribution<int>(mean)(fSmearingEngine) : 1;
+        hit->AddPhotonCount(count, productionTime, driftTime, distanceToReadout);
     }
-
     return true;
+}
+
+void DREMTubesCalorimeterSD::RecordScintillation(
+    DREMTubesCalorimeterHit& hit, const G4Step& step)
+{
+    const auto* pre = step.GetPreStepPoint();
+    const auto* post = step.GetPostStepPoint();
+    const auto touchable = pre->GetTouchableHandle();
+    const auto* fiber = dynamic_cast<const G4Tubs*>(touchable->GetSolid());
+    if (!fiber) return;
+
+    auto* signal = DREMTubesSignalHelper::Instance();
+    const auto length = step.GetStepLength();
+    const auto deposit = step.GetTotalEnergyDeposit();
+    const auto visible = length > 0. ? signal->ApplyBirks(deposit, length) : deposit;
+
+    // Parameterised scintillation starts at the charged step midpoint.
+    const auto midpoint = 0.5 * (pre->GetPosition() + post->GetPosition());
+    const auto local = touchable->GetHistory()->GetTopTransform().TransformPoint(midpoint);
+    const auto distance = std::max(0., fiber->GetZHalfLength() - local.z());
+    const auto drift = distance / ScintillationEffectiveVelocity;
+    auto production = 0.5 * (pre->GetGlobalTime() + post->GetGlobalTime());
+    // Optional emission delay for future studies (also update timing metadata).
+    // production -= ScintillationNominalDecayTime * std::log(1. - G4UniformRand());
+
+    if (fStepSmearing) {
+        const auto mean = visible / MeV * signal->GetScinPEPerMeV();
+        const auto count = std::poisson_distribution<int>(mean)(fSmearingEngine);
+        hit.AddPhotonCount(count, production, drift, distance);
+    } else {
+        hit.AddScintillationEnergy(visible / MeV, production, drift, distance);
+    }
 }
 
 G4bool DREMTubesCalorimeterSD::GetCherenkovPhotonTiming(
@@ -177,38 +158,8 @@ G4bool DREMTubesCalorimeterSD::GetCherenkovPhotonTiming(
     G4double& driftTime,
     G4double& distanceToReadout)
 {
-    auto* track = step->GetTrack();
-    if (track->GetDefinition() != G4OpticalPhoton::Definition()) {
-        return false;
-    }
-
-    if (!fBoundaryProcess) {
-        auto* processManager = G4OpticalPhoton::Definition()->GetProcessManager();
-        if (!processManager) {
-            return false;
-        }
-
-        auto* processes = processManager->GetPostStepProcessVector(typeDoIt);
-        for (G4int index = 0; index < processes->entries(); ++index) {
-            fBoundaryProcess =
-                dynamic_cast<G4OpBoundaryProcess*>((*processes)[index]);
-            if (fBoundaryProcess) {
-                break;
-            }
-        }
-    }
-
-    if (!fBoundaryProcess) {
-        return false;
-    }
-
-    if (fBoundaryProcess->GetStatus() != TotalInternalReflection) {
-        if (step->GetPostStepPoint()->GetStepStatus() == fGeomBoundary) {
-            track->SetTrackStatus(fStopAndKill);
-        }
-        return false;
-    }
-
+    if (!DREMTubesSignalHelper::IsTrappedPhoton(step)) return false;
+    const auto* track = step->GetTrack();
     const auto touchable = step->GetPreStepPoint()->GetTouchableHandle();
     const auto* fiber = dynamic_cast<const G4Tubs*>(touchable->GetSolid());
     if (!fiber) {
@@ -219,34 +170,12 @@ G4bool DREMTubesCalorimeterSD::GetCherenkovPhotonTiming(
         touchable->GetHistory()->GetTopTransform();
     const G4ThreeVector localVertex =
         globalToLocal.TransformPoint(track->GetVertexPosition());
-    const G4ThreeVector localDirection =
-        globalToLocal.TransformAxis(track->GetVertexMomentumDirection());
-    const G4double directionCosine = localDirection.z();
-
-    // The readout is located at the positive local-z end of each fibre.
-    // The temporary legacy-comparison mode accepts photons travelling toward
-    // negative local z as well. Its absolute cosine gives a positive axial
-    // speed in the preserved angular timing alternative below.
-    if (!kIncludeBackwardCherenkovForLegacyComparison &&
-        directionCosine <= 0.) {
-        track->SetTrackStatus(fStopAndKill);
-        return false;
-    }
-
-    distanceToReadout =
-        std::max(0., fiber->GetZHalfLength() - localVertex.z());
-    // Original angular transport, retained for later studies. To restore it,
-    // uncomment this block, replace the direct driftTime assignment below with
-    // distanceToReadout / axialVelocity, and update the timing metadata.
-    // const G4double timingCosine =
-    //     kIncludeBackwardCherenkovForLegacyComparison
-    //         ? std::abs(directionCosine)
-    //         : directionCosine;
-    // const G4double axialVelocity = track->GetVelocity() * timingCosine;
-    // if (axialVelocity <= 0.) {
-    //     track->SetTrackStatus(fStopAndKill);
-    //     return false;
-    // }
+    distanceToReadout = std::max(0., fiber->GetZHalfLength() - localVertex.z());
+    // Optional angular drift for future studies. Both directions are accepted.
+    // const auto direction = globalToLocal.TransformAxis(track->GetVertexMomentumDirection());
+    // const auto axialVelocity = track->GetVelocity() * std::abs(direction.z());
+    // if (axialVelocity <= 0.) return false;
+    // driftTime = distanceToReadout / axialVelocity;
 
     // Local time is the elapsed time since this optical track was created.
     productionTime = track->GetGlobalTime() - track->GetLocalTime();

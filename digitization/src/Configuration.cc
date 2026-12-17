@@ -211,6 +211,8 @@ Configuration ReadConfiguration(const std::string& path, const std::string& mode
     }
     auto output = root.Group("output");
     config.output.keepSDInfo = output.Flag("keep_sd_info");
+    if (output.data.contains("keep_processed"))
+        config.output.keepProcessed = output.Flag("keep_processed");
     config.output.debug = output.Flag("debug");
     config.output.waveforms = output.Integer<unsigned>("waveforms_per_type", true);
     if (config.output.waveforms && !config.output.debug)

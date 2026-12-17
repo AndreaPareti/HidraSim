@@ -29,7 +29,7 @@ Input::Input(TFile& file, bool saved) : simulation(file.Get<TTree>("DREMTubesout
     if (saved) {
         bins = file.Get<TTree>("processed");
         Require(bins && bins->GetEntries() == simulation->GetEntries(),
-                "missing or misaligned processed tree");
+                "missing or misaligned processed tree (use the simulation input or enable output.keep_processed)");
         channels = &ProcessedChannelTree(file, *bins);
         channels->SetBranchStatus("*", false);
         Bind(*bins, "EventID", &binsID);
@@ -51,8 +51,19 @@ Input::Input(TFile& file, bool saved) : simulation(file.Get<TTree>("DREMTubesout
     };
     connect(scin, "DREMTScin");
     connect(cher, "DREMTCher");
-    BindVector(*simulation, "DREMTScin.energy", energy);
-    BindVector(*simulation, "DREMTCher.energy", photons);
+    stepSmeared = simulation->GetBranch("DREMTScin.nDetectedPE") != nullptr;
+    const bool rawScin = simulation->GetBranch("DREMTScin.energy");
+    const bool rawCher = simulation->GetBranch("DREMTCher.energy");
+    Require(stepSmeared == bool(simulation->GetBranch("DREMTCher.nDetectedPE")) &&
+                rawScin == rawCher && rawScin != stepSmeared,
+            "missing or mixed raw and step-smeared SD branches");
+    if (stepSmeared) {
+        BindVector(*simulation, "DREMTScin.nDetectedPE", scinPE);
+        BindVector(*simulation, "DREMTCher.nDetectedPE", photons);
+    } else {
+        BindVector(*simulation, "DREMTScin.energy", energy);
+        BindVector(*simulation, "DREMTCher.energy", photons);
+    }
 }
 
 Input::~Input() {
@@ -101,19 +112,23 @@ RawEvent Input::Hits() const {
         }
         return result;
     };
-    return {time, distance, read(scin, energy), read(cher, photons)};
+    return {time, distance, stepSmeared ? read(scin, scinPE) : read(scin, energy),
+            read(cher, photons), stepSmeared};
 }
 
 namespace {
 // Standalone processed files carry the full readout. In final files, the
 // digitized tree owns channel coordinates and PMT data to avoid duplication.
-void BookSignal(TTree& bins, TTree* digitized, Signal& signal, const std::string& type) {
-    bins.Branch(("Total" + type).c_str(), &signal.totalPE);
-    bins.Branch(("PMT" + type).c_str(), &signal.pmtPE);
-    bins.Branch(("SiPM" + type).c_str(), &signal.sipmPE);
-    bins.Branch((type + "SiPM.nDetectedPE").c_str(), &signal.sipm.counts);
-    bins.Branch((type + "SiPM.ToA").c_str(), &signal.sipm.times);
-    TTree& channels = digitized ? *digitized : bins;
+void BookSignal(TTree* bins, TTree* digitized, Signal& signal, const std::string& type) {
+    auto& totals = bins ? *bins : *digitized;
+    totals.Branch(("Total" + type).c_str(), &signal.totalPE);
+    totals.Branch(("PMT" + type).c_str(), &signal.pmtPE);
+    totals.Branch(("SiPM" + type).c_str(), &signal.sipmPE);
+    if (bins) {
+        bins->Branch((type + "SiPM.nDetectedPE").c_str(), &signal.sipm.counts);
+        bins->Branch((type + "SiPM.ToA").c_str(), &signal.sipm.times);
+    }
+    TTree& channels = digitized ? *digitized : *bins;
     channels.Branch((type + "PMT.TowerID").c_str(), &signal.pmt.towers);
     channels.Branch((type + "PMT.nDetectedPE").c_str(), &signal.pmt.counts);
     channels.Branch((type + "PMT.ToA").c_str(), &signal.pmt.times);
@@ -157,16 +172,18 @@ Output::Output(TFile& file, Input& input, const Configuration& config, bool fina
     Require(bool(simulation), "cannot copy simulation schema");
     input.simulation->SetBranchStatus("*", true); // SD still needed for processing.
     simulation->SetAutoFlush(100);
-    bins = std::make_unique<TTree>("processed", "Detected photoelectrons before sensor response");
-    bins->SetAutoFlush(100);
-    bins->Branch("EventID", &input.eventID);
+    if (!final || config.output.keepProcessed) {
+        bins = std::make_unique<TTree>("processed", "Detected photoelectrons before sensor response");
+        bins->SetAutoFlush(100);
+        bins->Branch("EventID", &input.eventID);
+    }
     if (final) {
         channels = std::make_unique<TTree>("digitized", "PMT signals and digitized SiPM fibre signals");
         channels->SetAutoFlush(100);
         channels->Branch("EventID", &input.eventID);
     }
-    BookSignal(*bins, channels.get(), processed.scintillation, "Scin");
-    BookSignal(*bins, channels.get(), processed.cherenkov, "Cher");
+    BookSignal(bins.get(), channels.get(), processed.scintillation, "Scin");
+    BookSignal(bins.get(), channels.get(), processed.cherenkov, "Cher");
     if (!channels)
         return;
     BookWaveforms(*channels, "ScinSiPM", digitized.scin, config.output);
@@ -181,7 +198,7 @@ Output::Output(TFile& file, Input& input, const Configuration& config, bool fina
 }
 
 void Output::WriteEvent() {
-    Require(simulation->Fill() >= 0 && bins->Fill() >= 0 && (!channels || channels->Fill() >= 0),
+    Require(simulation->Fill() >= 0 && (!bins || bins->Fill() >= 0) && (!channels || channels->Fill() >= 0),
             "failed to write event");
 }
 
@@ -189,7 +206,8 @@ void Output::Finish(const Configuration& config, const Json& metadata, SiPMSimul
                     TDirectory* inherited) {
     file.cd();
     WriteTree(*simulation);
-    WriteTree(*bins);
+    if (bins)
+        WriteTree(*bins);
     if (channels)
         WriteTree(*channels);
     auto* parameters = file.mkdir("parameters");
@@ -200,8 +218,8 @@ void Output::Finish(const Configuration& config, const Json& metadata, SiPMSimul
     TNamed("SimulationMetadata", metadata.dump().c_str()).Write();
     TNamed("PipelineConfiguration", config.effective.dump().c_str()).Write();
     TNamed("PostProcessConfiguration", config.effective.at("postprocess").dump().c_str()).Write();
-    TParameter<int>("PipelineSchemaVersion", kPipelineSchemaVersion).Write();
-    TNamed("ProcessedTreeLayout", channels ? "compact" : "full").Write();
+    TParameter<int>("PipelineSchemaVersion", bins ? kPipelineSchemaVersion : kDigitizedOnlyVersion).Write();
+    TNamed("ProcessedTreeLayout", !bins ? "none" : channels ? "compact" : "full").Write();
     TParameter<int>("KeepSDInfo", config.output.keepSDInfo).Write();
     const auto& post = config.effective.at("postprocess");
     if (post.contains("pmt") && post.contains("sipm")) {

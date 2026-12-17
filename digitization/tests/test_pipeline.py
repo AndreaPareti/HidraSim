@@ -65,6 +65,28 @@ class PipelineTests(unittest.TestCase):
         self.call("validate", "unused", reference)
         self.assertEqual(original, self.raw.read_bytes())
 
+    def test_step_smearing(self):
+        self.check("fixture", self.raw, "step")
+        self.call("run", "wrong-metadata", success=False)
+        metadata = json.loads(self.metadata.read_text())
+        metadata["readout"] = {"smearing": "step"}
+        metadata["signal_helper_defaults"].update(scin_pe_per_MeV=9.5, cher_pe_per_photon=0.153)
+        self.metadata.write_text(json.dumps(metadata))
+        self.call("run", "step")
+        final = self.base / "step/digi_raw Run0.root"
+        self.check("step", final)
+        self.call("validate", "unused", final)
+        self.call("digitize", "missing", final, success=False)
+        self.call("run", "split", extra=["--keep-intermediate"])
+        self.check("step", self.base / "split/digi_raw Run0.root")
+        self.config["output"]["keep_processed"] = True
+        self.call("run", "replay")
+        replay = self.base / "replay/digi_raw Run0.root"
+        self.call("digitize", "repeat", replay)
+        self.check("compare", replay, self.base / "repeat/digi_digi_raw Run0.root")
+        self.config["postprocess"]["sipm"]["cherenkov"]["pe_per_photon"] = 0.1
+        self.assertIn("-smearing offline", self.call("run", "wrong-yield", success=False))
+
     def test_effects_and_provenance(self):
         self.call("postprocess", "pe")
         pe = self.base / "pe/processed_Run0.root"

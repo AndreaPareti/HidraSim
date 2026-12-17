@@ -37,9 +37,12 @@ def read_run(path, config, reference):
     with uproot.open(path, handler=MemmapSource, decompression_executor=TrivialExecutor(),
                      interpretation_executor=TrivialExecutor()) as file:
         stored = json.loads(file["parameters/PipelineConfiguration"].member("fTitle"))
-        if stored != config:
-            raise ValueError(f"{path} has different settings than the supplied JSON")
         metadata = json.loads(file["parameters/SimulationMetadata"].member("fTitle"))
+        expected = dict(config, output=config["output"].copy())
+        if metadata.get("readout", {}).get("smearing") == "step":
+            expected["output"].setdefault("keep_processed", False)
+        if stored != expected:
+            raise ValueError(f"{path} has different settings than the supplied JSON")
         sim, digi = file["DREMTubesout"], file["digitized"]
         truth = sim.arrays(["EventID", "PrimaryPDGID", "PrimaryParticleEnergy",
                             "PrimaryX", "PrimaryY", "EnergyDepCalo"], library="np")

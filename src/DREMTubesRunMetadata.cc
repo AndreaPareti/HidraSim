@@ -5,6 +5,7 @@
 #include "DREMTubesDetectorConstruction.hh"
 #include "DREMTubesPhysicsList.hh"
 #include "DREMTubesSignalHelper.hh"
+#include "DREMTubesCalorimeterSD.hh"
 
 #ifdef DREMTUBES_HAS_GIT_VERSION
 #include "DREMTubesGitVersion.hh"
@@ -72,6 +73,7 @@ Json GetGeometry(const DREMTubesDetectorConstruction& detector)
         {"preshower_enabled", PreShowerIn},
         {"leakage_counter_enabled", LeakageCounterIn},
         {"truth_leakage_enabled", TruthLeakageIn},
+        {"backscatter_enabled", BackscatterIn},
         {"leakage_counter_layers", NofLeakCounterLayers},
         {"module_map", modflag},
         {"sipm_modules", SiPMMod}
@@ -158,7 +160,13 @@ void hidra_run_metadata::Write(const G4Run& run)
         {"commands_through_run_start", GetCommands()},
         {"geometry", GetGeometry(*detector)},
         {"physics", GetPhysics(*physics)},
-        {"signal_helper_defaults", GetSignalHelpers()}
+        {"signal_helper_defaults", GetSignalHelpers()},
+        {"readout", {
+            {"smearing", detector->StepSmearing() ? "step" : "offline"},
+            {"step_seed", detector->StepSmearing() ? Json(DREMTubesCalorimeterSD::SmearingSeed) : Json(nullptr)},
+            {"sd_attenuation_applied", false},
+            {"legacy_attenuation_applied", true}
+        }}
     };
 
     const std::string filename = "DREMTubesout_Run" + std::to_string(run.GetRunID()) + ".metadata.json";

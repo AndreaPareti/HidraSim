@@ -22,6 +22,7 @@
 namespace hidra::pipeline {
 using Json = nlohmann::json;
 inline constexpr int kPipelineSchemaVersion = 5;
+inline constexpr int kDigitizedOnlyVersion = 6;
 inline const std::set<std::string>& CompactProcessedBranches() {
     static const std::set<std::string> names{"EventID",      "TotalScin",
                                              "TotalCher",    "SiPMScin",

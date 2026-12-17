@@ -26,7 +26,8 @@ class DREMTubesEventAction : public G4UserEventAction {
     public:
         //Constructor
         //
-        DREMTubesEventAction();
+        explicit DREMTubesEventAction(G4bool stepSmearing);
+        G4bool StepSmearing() const { return fStepSmearing; }
         //De-constructor
         //
         virtual ~DREMTubesEventAction();
@@ -67,6 +68,7 @@ class DREMTubesEventAction : public G4UserEventAction {
         std::vector<G4int>& GetScintillationProductionTimeBins() {return ScintillationProductionTimeBins;}
         std::vector<G4int>& GetScintillationTimeBins() {return ScintillationTimeBins;}
         std::vector<G4int>& GetScintillationDistanceBins() {return ScintillationDistanceBins;}
+        std::vector<G4int>& GetScintillationPE() {return ScintillationPE;}
         std::vector<G4double>& GetScintillationVisibleEnergies() {return ScintillationVisibleEnergies;}
 
         //Fill vector of scintillating fibers with energy deposition
@@ -97,6 +99,7 @@ class DREMTubesEventAction : public G4UserEventAction {
     //
 
     private:
+        const G4bool fStepSmearing;
         void StoreCalorimeterHits(const G4Event* event);
         G4int EventID{-1};
         G4double PrimaryCalorimeterEntryTime{-1.}; // Placeholder retained from the SD schema.
@@ -113,6 +116,7 @@ class DREMTubesEventAction : public G4UserEventAction {
         std::vector<G4int> ScintillationProductionTimeBins;
         std::vector<G4int> ScintillationTimeBins;
         std::vector<G4int> ScintillationDistanceBins;
+        std::vector<G4int> ScintillationPE;
         std::vector<G4double> ScintillationVisibleEnergies;
         G4int CalorimeterHitsCollectionID{-1};
 

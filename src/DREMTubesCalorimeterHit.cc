@@ -40,12 +40,14 @@ G4int FindDistanceBin(G4double distance)
 
 G4ThreadLocal G4Allocator<DREMTubesCalorimeterHit>* DREMTubesCalorimeterHitAllocator = nullptr;
 
-void DREMTubesCalorimeterHit::CountCherenkovPhoton(
+void DREMTubesCalorimeterHit::AddPhotonCount(
+    G4int count,
     G4double productionTime,
     G4double driftTime,
     G4double distanceToReadout)
 {
-    ++fPhotonCount;
+    if (count <= 0) return;
+    fPhotonCount += count;
 
     const G4int productionTimeBin = FindTimeBin(productionTime);
 
@@ -57,7 +59,7 @@ void DREMTubesCalorimeterHit::CountCherenkovPhoton(
     const G4int distanceBin = FindDistanceBin(distanceToReadout);
 
     // Photons sharing all three coordinates are aggregated into one cell.
-    ++fPhotonBinStructure[{productionTimeBin, timeBin, distanceBin}];
+    fPhotonBinStructure[{productionTimeBin, timeBin, distanceBin}] += count;
 }
 
 void DREMTubesCalorimeterHit::AddScintillationEnergy(

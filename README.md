@@ -67,6 +67,7 @@ N.B.: Every time ./DREMTubes is launched, it will start from Run 0, and overwrit
 | `software` | Full build-time Git commit (`git_commit`) and whether tracked files had staged or unstaged changes (`edited_over_last_commit`). |
 | `commands_through_run_start` | Chronological Geant4 command history, including commands executed by nested macros. The current `/run/beamOn` command is included. |
 | `geometry` | Module/fibre counts, dimensions, packing factor, module/readout maps, module orientation, ancillary detector settings, and constructed shifts/tilts. |
+| `readout` | Smearing mode, step seed and attenuation flags for the SD and independent legacy response. |
 | `physics` | Selected reference physics list and registered optical-photon processes with their activation status on the master. |
 | `signal_helper_defaults` | Birks constant, scintillation/Cherenkov PE yields, and attenuation lengths read from the same constants used by the fast signal calculations. The yields currently apply to both PMTs and SiPMs. |
 
@@ -212,6 +213,7 @@ Parser options
    * -m macro.mac: pass a Geant4 macro card (example -m DREMTubes_run.mac available in source directory and automatically copied in build directory) 
    * -t integer: pass number of threads for multi-thread execution (example -t 3, default t=2)
    * -pl Physics_List: select Geant4 physics list (example -pl FTFP_BERT)
+   * -smearing step|offline selects where the sensitive detector response is sampled. The default is step.
    * -opt FullOptic: boolean variable to switch on (true) the optical photon propagation in fibers (example -opt true, default false) -> NOTE: Not available any longer
 
 ### Build, compile and execute on lxplus and machines with CVMFS (ALMA9)
@@ -310,44 +312,47 @@ Here is my standard Geant4 installation (example with Geant4.10.7.p01) starting 
    ```
 
 
-## Production pipeline with SD timing
+## Lightweight production and offline studies
 
-The simulation records SD hits and the legacy fast response together.
-Build the [offline digitizer](digitization/README.md) separately or add
-`-DWITH_SIPM_DIGITIZER=ON` to the Geant4 build. Keep each run's metadata
-beside its ROOT file and run both stages with one command.
+Build the [SiPM digitizer](digitization/README.md) separately or use
+`-DWITH_SIPM_DIGITIZER=ON` in the Geant4 build. Run each simulation in a
+fresh directory because run IDs restart at zero. From the repository root:
 
 ```sh
-python3 digitization/run_pipeline.py run build/DREMTubesout_Run0.root
+mkdir -p build/production build/study
+(cd build/production && ../DREMTubes -m ../../DREMTubes_run.mac -t 4)
+python3 digitization/run_pipeline.py run build/production/DREMTubesout_Run0.root
+
+# Save unsmeared SD bins to vary light yields without repeating transport.
+(cd build/study && ../DREMTubes -m ../../DREMTubes_run.mac -t 4 -smearing offline)
+python3 digitization/run_pipeline.py run build/study/DREMTubesout_Run0.root --config digitization/config_hidra.json
 ```
 
-Adjust [config.json](digitization/config.json) to change PE yields, attenuation
-or SiPM properties. Attenuation starts disabled. Use `postprocess` to save PE
-and `digitize` to try different sensor settings on the same PE.
+Both modes keep `VectorSignals`, `VectorSignalsCher`, `VecSPMT`, `VecCPMT`,
+their totals, truth and `BackscatterEnergy`. The fast response still makes
+its own Poisson draws and applies attenuation. It serves as an independent
+comparison. Only sensitive detector (SD) bins feed the SiPM pipeline.
 
-Both signals currently use `arrival_time = production_time + n * distance / c`,
-with n=1.59 for scintillation and n=1.49 for Cherenkov. Distance is measured along
-the local fibre axis to the positive-z readout. Scintillation production uses
-step midpoint position/time; Cherenkov uses the photon creation position/time.
-There is no angular travel-time correction or scintillation emission delay.
-Existing SD time/distance binning and hit acceptance are retained. The effective
-`ScintillationDecayTime` branch is zero. Nominal decay remains 3.2 ns in metadata.
-Raw ROOT files from the metadata-only version lack the SD inputs and must be
-regenerated. Existing SD arrival bins retain their original timing model.
+| Geant4 mode | `DREMTScin` | `DREMTCher` |
+| --- | --- | --- |
+| `-smearing step` (default) | `.nDetectedPE` from Poisson(9.5 × visible MeV) per charged step | `.nDetectedPE` from Poisson(0.153) per trapped optical photon |
+| `-smearing offline` | `.energy` in Birks-corrected MeV | `.energy` in trapped photons |
 
-### Restore timing alternatives
+Step mode samples before merging bins and stores only positive integer counts.
+The SD uses a separate random engine seeded with 12345, run ID and event ID.
+Geant4 calls the SD first, then the legacy stepping action. Both read the same
+boundary status. The stepping action terminates fibre photons after the legacy
+response, even when the SD draw is zero. Both directions of total internal
+reflection are accepted.
 
-The original exponential sampler and angular propagation block remain commented
-in `src/DREMTubesCalorimeterSD.cc`.
+Each occupied bin keeps `TowerID`, `CellID`, `ProductionTimeBin`,
+`ArrivalTimeBin` and `DistanceBin`. Time bins are 0.1 ns over 0–100 ns.
+Distance bins are 10 mm over 0–2500 mm. Indices 0 and N+1 denote underflow
+and overflow. Keep the matching `.metadata.json` alongside the ROOT file.
 
-- To restore scintillation decay, replace `emissionDelay = 0` with the preserved
-  exponential declaration, and set `ScintillationDecayTime` in
-  `include/DREMTubesGeoPar.hh` to `ScintillationNominalDecayTime` (3.2 ns).
-- To restore Cherenkov angular transport, uncomment the preserved `timingCosine`
-  and `axialVelocity` block, replace the direct drift-time division with
-  `distanceToReadout / axialVelocity`, and update the propagation model and
-  angular-correction flag in the metadata writer.
-
-Rebuild and generate fresh Geant4 output after restoring either option.
-Postprocessing and digitization use the supplied arrival times without adding
-transport or emission delays again.
+Arrival time is `production_time + n * distance / c`, measured along the
+local fibre axis to the positive-z end. Scintillation uses the charged step
+midpoint and n=1.59. Cherenkov uses the photon creation point and time and
+n=1.49. Exponential scintillation delay and angular Cherenkov drift remain
+commented in `src/DREMTubesCalorimeterSD.cc`. Update timing metadata and
+regenerate the simulation if enabling those alternatives.

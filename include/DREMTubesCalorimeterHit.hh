@@ -36,7 +36,8 @@ class DREMTubesCalorimeterHit : public G4VHit {
     void Print() override;
 
     void AddEnergyDeposit(G4double energyDeposit) { fEnergyDeposit += energyDeposit; }
-    void CountCherenkovPhoton(
+    void AddPhotonCount(
+        G4int count,
         G4double productionTime,
         G4double driftTime,
         G4double distanceToReadout);

@@ -45,8 +45,12 @@ class RunMetadataTests(unittest.TestCase):
                     self.assertEqual(set(metadata), {
                         'schema_version', 'run_id', 'threads', 'requested_events',
                         'geant4_version', 'command_line', 'commands_through_run_start',
-                        'geometry', 'binning', 'timing', 'signal_helper_defaults', 'software', 'physics',
+                        'geometry', 'binning', 'timing', 'signal_helper_defaults', 'software', 'physics', 'readout',
                     })
+                    self.assertTrue(metadata['geometry']['backscatter_enabled'])
+                    self.assertEqual(metadata['readout']['smearing'], 'step')
+                    self.assertFalse(metadata['readout']['sd_attenuation_applied'])
+                    self.assertTrue(metadata['readout']['legacy_attenuation_applied'])
                     defaults=metadata['signal_helper_defaults']
                     self.assertTrue({'scin_attenuation_length_mm','cher_attenuation_length_mm'} <= set(defaults))
                     self.assertEqual(metadata['timing']['propagation_model'],'axial_refractive_index')
@@ -64,19 +68,33 @@ class RunMetadataTests(unittest.TestCase):
                         'auto* tree=file.Get<TTree>("DREMTubesout");'
                         'if(!tree||!tree->GetBranch("CaloTimeStart")||!tree->GetBranch("CaloDistanceStart")||'
                         '!tree->GetBranch("ScintillationEffectiveVelocity")||tree->GetBranch("CaloTimeStart_ns"))gSystem->Exit(1);'
+                        'if(!tree->GetBranch("DREMTScin.nDetectedPE")||!tree->GetBranch("DREMTCher.nDetectedPE")||'
+                        '!tree->GetBranch("BackscatterEnergy")||!tree->GetBranch("VectorSignals")||'
+                        '!tree->GetBranch("VectorSignalsCher")||tree->GetBranch("DREMTScin.energy"))gSystem->Exit(1);'
                         'tree->GetEntry(0);'
                         f'if(std::abs(tree->GetLeaf("CaloTimeBinWidth")->GetValue()-{metadata["binning"]["time_bin_width_ns"]})>1.e-12)gSystem->Exit(1);'
                         f'if(std::abs(tree->GetLeaf("CaloDistanceBinWidth")->GetValue()-{metadata["binning"]["distance_bin_width_mm"]})>1.e-12)gSystem->Exit(1);'
                         'gSystem->Exit(0);')
                     result=subprocess.run(['root','-l','-b','-q','-e',expression],capture_output=True,text=True)
                     self.assertEqual(result.returncode,0,result.stdout+result.stderr)
-                if REFERENCE and threads==1:
-                    old=base/'reference';old.mkdir()
-                    with (old/'simulation.log').open('w') as log:
-                        subprocess.run([REFERENCE,'-m',str(macro),'-t','1'],cwd=old,stdout=log,stderr=subprocess.STDOUT,check=True)
-                    for run in (0,1):
-                        expression=f'{REPO}/tests/CompareReadout.C("{old}/DREMTubesout_Run{run}.root","{directory}/DREMTubesout_Run{run}.root","DREMTubesout",2)'
-                        subprocess.run(['root','-l','-b','-q',expression],check=True,capture_output=True)
+                if threads != 1:
+                    continue
+                # Equal transport seeds must give identical legacy vectors and truth.
+                for name, command in [('offline', [SIM, '-smearing', 'offline']),
+                                      ('reference', [REFERENCE])]:
+                    if not command[0]:
+                        continue
+                    other = base / name
+                    other.mkdir()
+                    with (other / 'simulation.log').open('w') as log:
+                        subprocess.run(command + ['-m', str(macro), '-t', '1'], cwd=other,
+                                       stdout=log, stderr=subprocess.STDOUT, check=True)
+                    for run in (0, 1):
+                        filename = f'DREMTubesout_Run{run}.root'
+                        compare = (f'{REPO}/tests/CompareReadout.C("{other / filename}",'
+                                   f'"{directory / filename}","DREMTubesout",2,true)')
+                        result = subprocess.run(['root', '-l', '-b', '-q', compare], capture_output=True, text=True)
+                        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
 
 if __name__=='__main__':unittest.main()

@@ -11,12 +11,13 @@ struct Binning {
 // One row per occupied cell, as stored by the Geant4 sensitive detector.
 struct Cell {
     int tower, fibre, arrivalBin, distanceBin;
-    double amount; // Birks-corrected MeV for scintillation, trapped photons for Cherenkov.
+    double amount; // Step PE, or raw visible MeV (S) / trapped photons (C).
 };
 
 struct RawEvent {
     Binning time, distance;
     std::vector<Cell> scintillation, cherenkov;
+    bool stepSmeared{};
 };
 
 struct PMTData {

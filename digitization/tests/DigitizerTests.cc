@@ -314,6 +314,18 @@ void PostProcessTest() {
     Near(pe.cherenkov.sipmPE, 10000, 700);
     Near(pe.scintillation.pmt.times.at(0), 100.05);
     Near(pe.cherenkov.sipm.times.at(0).at(0), -0.05);
+
+    // In step mode only attenuation remains. Test the binomial draw before
+    // merging two distances at the same arrival time in one SiPM fibre.
+    event.stepSmeared = true;
+    event.cherenkov.push_back({0, 0, 0, 251, 10000});
+    PostProcessor stepProcessor(settings, geometry);
+    const auto step = stepProcessor.Process(event);
+    Check(step.scintillation.sipmPE == 10000 && step.cherenkov.pmtPE == 10000,
+          "step PE must bypass Poisson conversion");
+    Near(step.scintillation.pmtPE, 10000 * std::exp(-1.), 400);
+    Near(step.cherenkov.sipmPE, 10000 * (1. + std::exp(-2500. / 3809.)), 400);
+    Check(step.cherenkov.sipm.counts.at(0).size() == 1, "arrival bins were not merged");
 }
 void FeaturesTest() {
     const std::vector<float> pulses{0, 0, 1, 1, 0, 0, 2, 2, 0};

@@ -35,7 +35,7 @@ python3 digitization/run_pipeline.py postprocess build/DREMTubesout_Run0.root --
 # Try new sensor settings using exactly the same PE
 python3 digitization/run_pipeline.py digitize pe/processed_Run0.root --output-dir sensors
 
-# Repeat directly from a previous final file
+# Replay a final file that retained its processed tree
 python3 digitization/run_pipeline.py digitize results/digi_DREMTubesout_Run0.root --output-dir repeat
 
 # Check an existing file
@@ -70,10 +70,19 @@ source. The wrapper validates each output before publishing it. Inputs stay inta
 
 ### From SD hits to PE
 
-[PostProcess.cc](src/PostProcess.cc) draws a Poisson count for each cell.
-Its mean is visible energy in MeV times `pe_per_MeV` for scintillation, or
-photon count times `pe_per_photon` for Cherenkov. The simulation already
-applied Birks quenching and propagation time.
+The pipeline checks the simulation branches against `readout.smearing` in
+the metadata. Both modes use the recorded production geometry and arrival
+times. Geant4 already applied Birks quenching.
+
+- **Step mode** stores positive `DREMTScin.nDetectedPE` and
+  `DREMTCher.nDetectedPE` counts from individual Geant4 steps. Postprocessing
+  uses them directly. Keep the recorded yields (9.5 PE/MeV and 0.153 PE per
+  trapped photon) in both readout sections. Changing them requires raw hits.
+- **Offline mode** stores `DREMTScin.energy` and `DREMTCher.energy`.
+  [PostProcess.cc](src/PostProcess.cc) samples each occupied cell once with
+  the configured yield times visible MeV or trapped photons. Use Geant4
+  `-smearing offline` for yield scans, including `config_hidra.json`.
+  Older raw SD files continue to use this mode.
 
 Attenuation starts **off** in all four combinations. Set `attenuation_enabled`
 to `true` in each combination you want to attenuate. Each PE survives with
@@ -109,9 +118,16 @@ dark counts, cross-talk, after-pulses, integral and peak. Set
 
 ## Output files
 
-`postprocess` writes `processed_Run0.root` with two trees. Both `run` and
-`digitize` write `digi_<input basename>.root` with three trees. Entries align
-by `EventID`.
+`postprocess` writes `processed_Run0.root` with the full PE tree.
+`run` and `digitize` write `digi_<input basename>.root`. All trees align by `EventID`.
+
+Step-mode final files default to `DREMTubesout` and `digitized`. The six PE
+totals live in `digitized` in this layout (schema 6, `ProcessedTreeLayout=none`).
+For replay or top-ten arrival histograms, add `"keep_processed": true` inside
+`output` in your configuration. Alternatively, `run --keep-intermediate`
+saves a separate PE file for replay. Offline simulations and older files keep
+the processed tree by default. Set `"keep_processed": false` to omit it in
+their final files too.
 
 | Tree | Contents |
 | --- | --- |
@@ -119,7 +135,7 @@ by `EventID`.
 | `processed` | Six PE totals plus per-fibre arrays of PE counts and arrival times. Standalone PE files also store channel identities, coordinates and PMT data. |
 | `digitized` | SiPM channel identifiers, coordinates, input PE, charge, ToA and ToT plus unchanged PMT counts and times. |
 
-For fibre index `i`, `nDetectedPE[i][j]` counts arrivals at `ToA[i][j]`.
+In the optional processed tree, for fibre index `i`, `nDetectedPE[i][j]` counts arrivals at `ToA[i][j]`.
 In a final file the matching `TowerID[i]`, `FiberID[i]`, `x[i]` and `y[i]`
 are in `digitized`. Enable `output.keep_sd_info` to retain the raw collections.
 A saved file that omitted them cannot restore them.
@@ -148,7 +164,7 @@ also be digitized.
 
 ## Check against the Geant4 fast response
 
-For a dedicated comparison, run the following with ROOT available in the shell.
+For a dedicated comparison, use a raw simulation produced with `-smearing offline` and have ROOT available in the shell.
 
 ```sh
 python3 digitization/cross_validate_attenuation.py build/DREMTubesout_Run0.root

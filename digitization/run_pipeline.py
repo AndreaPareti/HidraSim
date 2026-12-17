@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Run the HiDRa detector response on one or more ROOT files.
 
-run          SD cells -> photoelectrons -> sensor response
-postprocess  SD cells -> saved photoelectrons
+run          step PE or raw SD cells -> postprocessing -> sensor response
+postprocess  step PE or raw SD cells -> saved photoelectrons
 digitize     saved photoelectrons -> sensor response
 validate     check an existing processed or digitized file
 """

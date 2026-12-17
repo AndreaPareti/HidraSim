@@ -40,8 +40,14 @@ void MakePipelineFixture(const char* path, const char* failure = "") {
         tree.Branch((p + "DistanceBin").c_str(), &distance);
         tree.Branch((p + "ProductionTimeBin").c_str(), &production);
     }
-    tree.Branch("DREMTScin.energy", &visible);
-    tree.Branch("DREMTCher.energy", &photons);
+    const bool step = std::string(failure) == "step";
+    if (step) {
+        tree.Branch("DREMTScin.nDetectedPE", &photons);
+        tree.Branch("DREMTCher.nDetectedPE", &photons);
+    } else {
+        tree.Branch("DREMTScin.energy", &visible);
+        tree.Branch("DREMTCher.energy", &photons);
+    }
     for (int id : {7, 2, 99}) {
         event = id;
         extra = id + .25;

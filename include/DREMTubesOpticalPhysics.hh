@@ -59,7 +59,7 @@ class DREMTubesOpticalPhysics : public G4VPhysicsConstructor {
         G4OpMieHG*           theMieHGScatteringProcess;
         G4OpBoundaryProcess* theBoundaryProcess;
     
-        G4bool AbsorptionOn;
+        G4bool AbsorptionOn{false}; // Fast readout handles attenuation separately.
 
         G4bool fFullOptic;
     

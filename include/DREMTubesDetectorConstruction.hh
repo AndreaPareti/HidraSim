@@ -37,7 +37,8 @@ class DREMTubesDetectorConstruction : public G4VUserDetectorConstruction {
     public:
         //Constructor
         //
-        DREMTubesDetectorConstruction();
+        explicit DREMTubesDetectorConstruction(G4bool stepSmearing);
+        G4bool StepSmearing() const { return fStepSmearing; }
         //De-constructor
         //
         virtual ~DREMTubesDetectorConstruction();
@@ -138,6 +139,7 @@ class DREMTubesDetectorConstruction : public G4VUserDetectorConstruction {
 
         //Members
         //
+        const G4bool fStepSmearing;
         G4bool  fCheckOverlaps; // option for checking volumes overlaps
 				
 				//G4VPhysicalVolume* fLeakCntPV; //PV: lekage counter

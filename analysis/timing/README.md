@@ -90,7 +90,7 @@ This exports all time-selected channel measurements and metadata; apparent depth
 is added by the display script. It does not need the `processed` tree even
 inside the final file.
 
-For **top-ten SiPM PE-arrival histograms**, the existing exporter also has a
+For **top-ten SiPM PE-arrival histograms**, enable `"keep_processed": true` in the digitizer `output` section. For these files, the existing exporter also has a
 single-file interface:
 
 ```sh

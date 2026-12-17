@@ -13,15 +13,17 @@
 
 #include <cstdint>
 #include <unordered_map>
+#include <random>
 
 class G4HCofThisEvent;
-class G4OpBoundaryProcess;
 class G4Step;
 class G4TouchableHistory;
 
 class DREMTubesCalorimeterSD : public G4VSensitiveDetector {
   public:
-    DREMTubesCalorimeterSD(const G4String& name, const G4String& hitsCollectionName);
+    static constexpr unsigned SmearingSeed = 12345;
+    DREMTubesCalorimeterSD(const G4String& name, const G4String& hitsCollectionName,
+                           G4bool stepSmearing);
     ~DREMTubesCalorimeterSD() override = default;
 
     void Initialize(G4HCofThisEvent* hitCollection) override;
@@ -29,6 +31,7 @@ class DREMTubesCalorimeterSD : public G4VSensitiveDetector {
 
   private:
     static std::uint64_t MakeHitKey(G4int towerID, G4int fiberID, G4bool isCherenkov);
+    void RecordScintillation(DREMTubesCalorimeterHit& hit, const G4Step& step);
     G4bool GetCherenkovPhotonTiming(
         G4Step* step,
         G4double& productionTime,
@@ -38,7 +41,8 @@ class DREMTubesCalorimeterSD : public G4VSensitiveDetector {
     DREMTubesCalorimeterHitsCollection* fHitsCollection{nullptr};
     G4int fHitsCollectionID{-1};
     std::unordered_map<std::uint64_t, DREMTubesCalorimeterHit*> fHitLookup;
-    G4OpBoundaryProcess* fBoundaryProcess{nullptr};
+    const G4bool fStepSmearing;
+    std::mt19937 fSmearingEngine;
 };
 
 #endif

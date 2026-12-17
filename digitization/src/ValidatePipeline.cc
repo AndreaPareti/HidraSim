@@ -138,16 +138,23 @@ struct ReadoutCheck {
     void Connect(TFile& file, bool final) {
         processed = file.Get<TTree>("processed");
         digi = final ? file.Get<TTree>("digitized") : nullptr;
-        Require(processed && (!final || digi), "missing readout trees");
-        auto& channels = ProcessedChannelTree(file, *processed);
-        compact = &channels != processed;
-        Require(!compact || final, "compact processed requires digitized validation");
-        Require(processed->SetBranchAddress("EventID", &processedID) >= 0, "missing processed EventID");
+        Require(final ? digi != nullptr : processed != nullptr, "missing readout trees");
+        if (processed) {
+            compact = &ProcessedChannelTree(file, *processed) != processed;
+            Require(!compact || final, "compact processed requires digitized validation");
+            Require(processed->SetBranchAddress("EventID", &processedID) >= 0, "missing processed EventID");
+        } else {
+            auto* version = file.Get<TParameter<int>>("parameters/PipelineSchemaVersion");
+            auto* layout = file.Get<TNamed>("parameters/ProcessedTreeLayout");
+            Require(version && version->GetVal() == kDigitizedOnlyVersion && layout &&
+                        std::string(layout->GetTitle()) == "none", "missing processed tree");
+            compact = true;
+        }
         if (digi)
             Require(digi->SetBranchAddress("EventID", &digitizedID) >= 0, "missing digitized EventID");
         const std::array<std::string, 4> names{{"ScinSiPM", "CherSiPM", "ScinPMT", "CherPMT"}};
         for (int c = 0; c < 4; ++c) {
-            if (c < 2 || !compact)
+            if (processed && (c < 2 || !compact))
                 p[c].Connect(*processed, names[c], false, compact);
             if (digi)
                 d[c].Connect(*digi, names[c], true);
@@ -155,7 +162,7 @@ struct ReadoutCheck {
         const std::array<std::string, 6> sums{
             {"SiPMScin", "SiPMCher", "PMTScin", "PMTCher", "TotalScin", "TotalCher"}};
         for (int c = 0; c < 6; ++c)
-            Require(processed->SetBranchAddress(sums[c].c_str(), &totals[c]) >= 0,
+            Require((processed ? processed : digi)->SetBranchAddress(sums[c].c_str(), &totals[c]) >= 0,
                     "missing/wrong event total " + sums[c]);
         if (auto* stored = file.Get<TNamed>("parameters/SimulationMetadata")) {
             const auto metadata = Json::parse(stored->GetTitle());
@@ -167,14 +174,15 @@ struct ReadoutCheck {
         return compact ? d[c] : p[c];
     }
     void Read(Long64_t entry, int eventID) {
-        Require(processed->GetEntry(entry) > 0 && processedID == eventID, "processed EventID mismatch");
+        if (processed)
+            Require(processed->GetEntry(entry) > 0 && processedID == eventID, "processed EventID mismatch");
         if (digi)
             Require(digi->GetEntry(entry) > 0 && digitizedID == eventID, "digitized EventID mismatch");
         std::array<Long64_t, 4> sums{};
         for (int c = 0; c < 4; ++c) {
             if (digi)
                 d[c].Validate();
-            if (c < 2 || !compact)
+            if (processed && (c < 2 || !compact))
                 p[c].Validate(compact ? &d[c] : nullptr);
             const auto& ids = Channels(c);
             if (geometry) {
@@ -192,7 +200,9 @@ struct ReadoutCheck {
                     Require(ids.towers->size() == std::size_t(geometry->active) - geometry->sipm.size(),
                             "missing PMT towers");
             }
-            if (c < 2) {
+            if (c < 2 && !processed) {
+                sums[c] = std::accumulate(ids.totalPE->begin(), ids.totalPE->end(), Long64_t{0});
+            } else if (c < 2) {
                 const auto pe = SumBins(*p[c].bins);
                 for (std::size_t j = 0; j < pe.size(); ++j) {
                     sums[c] += static_cast<Long64_t>(pe[j]);
@@ -224,8 +234,14 @@ struct ReadoutCheck {
             if (c < 2) {
                 Require(*a.fibres == *b.fibres && *a.x == *b.x && *a.y == *b.y,
                         "reference channel identity/coordinates changed");
-                Require(*p[c].bins == *reference.p[c].bins && *p[c].binTimes == *reference.p[c].binTimes,
-                        "reference PE/time distributions changed");
+                if (processed) {
+                    Require(*p[c].bins == *reference.p[c].bins && *p[c].binTimes == *reference.p[c].binTimes,
+                            "reference PE/time distributions changed");
+                } else {
+                    const auto pe = SumBins(*reference.p[c].bins);
+                    Require(std::equal(pe.begin(), pe.end(), d[c].totalPE->begin(), d[c].totalPE->end()),
+                            "reference input PE changed");
+                }
             } else
                 Require(*a.pmt == *b.pmt && SameTimes(*a.times, *b.times), "reference PMT values changed");
         }
@@ -247,9 +263,9 @@ void ValidatePipeline(const char* filename, const char* stage, Long64_t expected
     auto* processed = file.Get<TTree>("processed");
     auto* digi = file.Get<TTree>("digitized");
     const bool final = std::string(stage) == "digitized";
-    Require(original && processed && (!final || digi), "missing pipeline trees");
+    Require(original && (final ? digi : processed), "missing pipeline trees");
     const auto n = original->GetEntries();
-    Require(processed->GetEntries() == n && (!final || digi->GetEntries() == n), "tree entry counts differ");
+    Require((!processed || processed->GetEntries() == n) && (!final || digi->GetEntries() == n), "tree entry counts differ");
     bool hasScin = false, hasCher = false;
     for (auto* b : *original->GetListOfBranches()) {
         const std::string name = b->GetName();

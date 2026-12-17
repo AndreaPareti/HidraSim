@@ -16,7 +16,9 @@
 #include "G4Tubs.hh"
 #include "G4NavigationHistory.hh"
 
-DREMTubesSignalHelper* DREMTubesSignalHelper::instance = 0;
+#include "G4OpBoundaryProcess.hh"
+#include "G4OpticalPhoton.hh"
+#include "G4ProcessManager.hh"
 
 //Define (private) constructor (singleton)
 //
@@ -25,10 +27,28 @@ DREMTubesSignalHelper::DREMTubesSignalHelper(){}
 //Define Instance() method
 //
 DREMTubesSignalHelper* DREMTubesSignalHelper::Instance(){
-    if (instance==0){
-        instance = new DREMTubesSignalHelper;
+    static DREMTubesSignalHelper helper;
+    return &helper;
+}
+
+G4bool DREMTubesSignalHelper::IsTrappedPhoton(const G4Step* step)
+{
+    if (step->GetTrack()->GetDefinition() != G4OpticalPhoton::Definition() ||
+        step->GetPostStepPoint()->GetStepStatus() != fGeomBoundary)
+        return false;
+
+    // Both readouts inspect the completed boundary process on this worker.
+    static thread_local G4OpBoundaryProcess* boundary = nullptr;
+    if (!boundary) {
+        auto* manager = G4OpticalPhoton::Definition()->GetProcessManager();
+        if (!manager) return false;
+        auto* processes = manager->GetPostStepProcessVector(typeDoIt);
+        for (G4int i = 0; i < processes->entries(); ++i) {
+            boundary = dynamic_cast<G4OpBoundaryProcess*>((*processes)[i]);
+            if (boundary) break;
+        }
     }
-    return DREMTubesSignalHelper::instance;
+    return boundary && boundary->GetStatus() == TotalInternalReflection;
 }
 
 //Define ApplyBirks() method

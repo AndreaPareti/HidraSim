@@ -56,9 +56,9 @@ analysis switches.
 ## Offline pipeline
 
 Follow the [digitization guide](../digitization/README.md) to build the
-processor and run either or both stages. The final ROOT file has three
+processor and run either or both stages. The final ROOT file has two or three
 trees aligned by `EventID`. Read simulation truth from `DREMTubesout`,
-photoelectron arrival bins from `processed` and channel charges, timing and
+optional photoelectron arrival bins from `processed` and channel charges, timing and
 PMT signals from `digitized`. See the [branch units](../digitization/README.md#units).
 
 ## Digitized energy analysis

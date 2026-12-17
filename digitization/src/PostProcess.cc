@@ -19,14 +19,17 @@ double Distance(int bin, const Binning& distance) {
     return std::max(0., distance.start + position * distance.width);
 }
 
-int DetectPhotoelectrons(TRandom3& random, double amount, double distance, const Response& response) {
+int SamplePE(TRandom3& random, double amount, const Response& response) {
     const double mean = amount * response.yield;
     if (mean == 0)
         return 0;
     Require(mean <= std::numeric_limits<int>::max(), "photoelectron mean out of range");
     const double sampled = random.PoissonD(mean);
     Require(sampled <= std::numeric_limits<int>::max(), "photoelectron draw out of range");
-    const int pe = static_cast<int>(sampled);
+    return static_cast<int>(sampled);
+}
+
+int Attenuate(TRandom3& random, int pe, double distance, const Response& response) {
     if (!response.attenuate)
         return pe;
 
@@ -70,7 +73,14 @@ Signal PostProcessor::ProcessSignal(const std::vector<Cell>& cells, const RawEve
         // Apply attenuation before merging contributions from different distances.
         const bool sipm = geometry.IsSiPM(cell.tower);
         const double distance = Distance(cell.distanceBin, event.distance);
-        const int pe = DetectPhotoelectrons(random, cell.amount, distance, sipm ? sipmResponse : pmtResponse);
+        const auto& response = sipm ? sipmResponse : pmtResponse;
+        if (event.stepSmeared)
+            Require(cell.amount > 0 && cell.amount <= std::numeric_limits<int>::max() &&
+                        std::floor(cell.amount) == cell.amount,
+                    "invalid step PE count");
+        const int count = event.stepSmeared ? static_cast<int>(cell.amount)
+                                            : SamplePE(random, cell.amount, response);
+        const int pe = Attenuate(random, count, distance, response);
         if (!pe)
             continue;
         if (sipm) {

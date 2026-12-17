@@ -16,10 +16,6 @@
 #include "G4UserSteppingAction.hh"
 #include "G4Types.hh"
 
-//Forward declarations from Geant4
-//
-class G4OpBoundaryProcess;
-
 //Forward declarations from project files
 //
 class DREMTubesDetectorConstruction;
@@ -54,30 +50,11 @@ class DREMTubesSteppingAction : public G4UserSteppingAction {
         //
         void FastSteppingAction( const G4Step* step ); 
 
-        //Slow signal simulation (optical photon propagation)
-        //fFullOptic == true
-        //
-        void SlowSteppingAction( const G4Step* step );
-    
     private:
-
-        DREMTubesEventAction*  fEventAction;  
-
-        G4OpBoundaryProcess* fOpProcess;
-                
-	//Pointer to DREMTubesDetectorConstruction
-	//
+        DREMTubesEventAction* fEventAction;
         const DREMTubesDetectorConstruction* fDetConstruction;
-				
-	G4bool fFullOptic;
-
-        //Pointer to only existing implementation (singleton)
-    	//of DREMTubesTowerHelper
-    	//
+        G4bool fFullOptic;
         DREMTubesSignalHelper* fSignalHelper;
-
 };
 
 #endif
-
-//**************************************************

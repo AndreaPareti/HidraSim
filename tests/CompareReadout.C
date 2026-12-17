@@ -22,12 +22,14 @@ template<class T> void CheckBranch(TTree& a,TTree& b,const char* name,Long64_t n
  a.ResetBranchAddresses();b.ResetBranchAddresses();delete x;delete y;
 }
 }
-void CompareReadout(const char* reference,const char* candidate,const char* treeName,int entries=2) {
+void CompareReadout(const char* reference,const char* candidate,const char* treeName,int entries=2,bool skipSD=false) {
  TFile r(reference),c(candidate);auto* a=r.Get<TTree>(treeName);auto* b=c.Get<TTree>(treeName);
  if(!a||!b)throw std::runtime_error("missing comparison tree");
  const auto n=std::min<Long64_t>({entries,a->GetEntries(),b->GetEntries()});
  for(auto* object:*a->GetListOfBranches()) {
   auto* branch=static_cast<TBranch*>(object);const auto* name=branch->GetName();
+  if(skipSD && (std::string(name).rfind("DREMTScin.",0)==0 ||
+                std::string(name).rfind("DREMTCher.",0)==0)) continue;
   if(!b->GetBranch(name))throw std::runtime_error(std::string("missing retained branch ")+name);
   std::string type=branch->GetClassName();
   if(type=="vector<int>")CheckBranch<std::vector<int>>(*a,*b,name,n);

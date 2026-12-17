@@ -305,7 +305,7 @@ void CheckCrossValidationInput(const char* path) {
     for(const auto* prefix:{"DREMTScin","DREMTCher"})
         for(const auto* field:{"TowerID","CellID","DistanceBin","ArrivalTimeBin","energy"})
             Require(tree->GetBranch((std::string(prefix)+"."+field).c_str()),
-                    "raw SD collections required; use the original simulation or an output retaining SD data");
+                    "raw SD collections required; run Geant4 with -smearing offline");
 }
 
 hidra::pipeline::Json CrossValidateAttenuation(const char* sourcePath,const char* processedPath,const char* recordPath,

@@ -33,7 +33,7 @@ namespace PrintUsageError {
     G4cerr << "->DREMTubes usage: " << G4endl;
     G4cerr << "DREMTubes [-m macro ] [-u UIsession] [-t nThreads] [-pl PhysicsList]" 
         << G4endl;
-    G4cerr << "          [-opt FullOptic]" << G4endl;
+    G4cerr << "          [-opt FullOptic] [-smearing step|offline]" << G4endl;
     }
 }
 
@@ -43,7 +43,7 @@ int main(int argc, char** argv) {
     
     // Error in argument numbers
     //
-    if ( argc > 11 ) {
+    if ( argc > 13 || argc % 2 == 0 ) {
         PrintUsageError::UsageError();
         return 1;
     }
@@ -54,6 +54,7 @@ int main(int argc, char** argv) {
     G4String session;
     G4String custom_pl = "FTFP_BERT"; //default physics list
     G4bool FullOptic = false;
+    G4bool stepSmearing = true;
     #ifdef G4MULTITHREADED
     G4int nThreads = 0;
     #endif
@@ -62,6 +63,14 @@ int main(int argc, char** argv) {
         if      ( G4String(argv[i]) == "-m" ) macro = argv[i+1];
         else if ( G4String(argv[i]) == "-u" ) session = argv[i+1];
         else if ( G4String(argv[i]) == "-pl") custom_pl = argv[i+1];
+        else if (G4String(argv[i]) == "-smearing") {
+            const G4String mode = argv[i+1];
+            if (mode != "step" && mode != "offline") {
+                PrintUsageError::UsageError();
+                return 1;
+            }
+            stepSmearing = mode == "step";
+        }
         else if ( G4String(argv[i]) == "-opt") FullOptic =  
                                             G4UIcommand::ConvertToBool(argv[i+1]);
         #ifdef G4MULTITHREADED
@@ -99,7 +108,7 @@ int main(int argc, char** argv) {
 
     // Set mandatory initialization classes
     //
-    auto DetConstruction = new DREMTubesDetectorConstruction();
+    auto DetConstruction = new DREMTubesDetectorConstruction(stepSmearing);
     runManager->SetUserInitialization(DetConstruction);
 
     runManager->SetUserInitialization(new DREMTubesPhysicsList(custom_pl, FullOptic ));

@@ -28,7 +28,8 @@ void Check(bool ok, const char* message) {
 }
 class Boundary : public G4OpBoundaryProcess {
 public:
-    G4OpBoundaryProcessStatus GetStatus() const override { return TotalInternalReflection; }
+    G4OpBoundaryProcessStatus status = TotalInternalReflection;
+    G4OpBoundaryProcessStatus GetStatus() const override { return status; }
 };
 }
 
@@ -36,8 +37,9 @@ int main() {
     try {
         auto* photon = G4OpticalPhoton::Definition();
         photon->SetProcessManager(new G4ProcessManager(photon));
-        photon->GetProcessManager()->AddDiscreteProcess(new Boundary);
-        auto* sd = new DREMTubesCalorimeterSD("/DREMTubes/CalorimeterSD", "CalorimeterHits");
+        auto* boundary = new Boundary;
+        photon->GetProcessManager()->AddDiscreteProcess(boundary);
+        auto* sd = new DREMTubesCalorimeterSD("/DREMTubes/CalorimeterSD", "CalorimeterHits", false);
         G4SDManager::GetSDMpointer()->AddNewDetector(sd);
         G4HCofThisEvent event(G4SDManager::GetSDMpointer()->GetCollectionCapacity());
         sd->Initialize(&event);
@@ -63,7 +65,7 @@ int main() {
             history.NewLevel(core, kNormal, 0);
             return G4TouchableHandle(new G4TouchableHistory(history));
         };
-        auto deposit = [&](bool cher, double z, double cosine) {
+        auto deposit = [&](bool cher, double z, double cosine, bool accepted = true) {
             G4ParticleDefinition* particle = photon;
             if (!cher) particle = G4Electron::Definition();
             G4Track track(new G4DynamicParticle(particle, {1., 0., 0.}, 3.*eV), 10.*ns, {});
@@ -74,6 +76,7 @@ int main() {
             track.SetLocalTime(1.*ns);
             G4Step step;
             step.SetTrack(&track);
+            step.GetPostStepPoint()->SetStepStatus(fGeomBoundary);
             step.SetStepLength(10.*mm);
             step.SetTotalEnergyDeposit(cher ? 0. : 2.*MeV);
             step.GetPreStepPoint()->SetTouchableHandle(touch(cher ? "Core_C_fiber" : "Core_S_fiber"));
@@ -81,8 +84,8 @@ int main() {
             step.GetPostStepPoint()->SetPosition({0., 0., z+5.*mm});
             step.GetPreStepPoint()->SetGlobalTime(10.*ns);
             step.GetPostStepPoint()->SetGlobalTime(11.*ns);
-            Check(sd->ProcessHits(&step, nullptr), "SD rejected a controlled contribution");
-            Check(track.GetTrackStatus() == (cher ? fStopAndKill : fAlive), "unexpected track status");
+            Check(sd->ProcessHits(&step, nullptr) == accepted, "incorrect SD acceptance");
+            Check(track.GetTrackStatus() == fAlive, "unexpected track status");
         };
         G4Random::setTheSeed(12345);
         const auto rng = G4Random::getTheEngine()->put();
@@ -130,6 +133,41 @@ int main() {
         G4HCofThisEvent next(G4SDManager::GetSDMpointer()->GetCollectionCapacity());
         sd->Initialize(&next);
         Check(static_cast<DREMTubesCalorimeterHitsCollection*>(next.GetHC(id))->entries() == 0, "event reset failed");
+        // Run the same step fixture through the production readout. Check each
+        // draw before bin merging, including zero draws and rejected photons.
+        sd = new DREMTubesCalorimeterSD("/DREMTubes/StepSD", "StepHits", true);
+        G4SDManager::GetSDMpointer()->AddNewDetector(sd);
+        G4HCofThisEvent production(G4SDManager::GetSDMpointer()->GetCollectionCapacity());
+        sd->Initialize(&production);
+        const auto stepID = G4SDManager::GetSDMpointer()->GetCollectionID("StepHits");
+        auto* sampled = static_cast<DREMTubesCalorimeterHitsCollection*>(production.GetHC(stepID));
+        boundary->status = FresnelRefraction;
+        deposit(true, 0., 1., false);
+        Check(sampled->entries() == 0, "rejected photon counted");
+        boundary->status = TotalInternalReflection;
+
+        std::seed_seq seed{DREMTubesCalorimeterSD::SmearingSeed, 0u, 0u};
+        std::mt19937 engine(seed);
+        const auto visible = DREMTubesSignalHelper::Instance()->ApplyBirks(2.*MeV, 10.*mm);
+        int totals[2]{};
+        bool sawZero = false;
+        for (int i = 0; i < 128; ++i) {
+            for (int type : {0, 1}) {
+                const double mean = type ? 0.153 : 9.5 * visible / MeV;
+                const int pe = std::poisson_distribution<int>(mean)(engine);
+                sawZero |= pe == 0;
+                totals[type] += pe;
+                deposit(type, 0., 1.);
+                const auto* hit = (*sampled)[type];
+                Check(hit->GetScintillationBinStructure().empty(), "raw energy in step mode");
+                const auto& bins = hit->GetPhotonBinStructure();
+                Check(bins.size() == (totals[type] ? 1u : 0u), "empty bin retained");
+                if (!bins.empty())
+                    Check(bins.begin()->second == totals[type], "wrong per-step draw");
+            }
+        }
+        Check(sawZero && totals[1] > 0, "did not exercise both photon outcomes");
+        Check(G4Random::getTheEngine()->put() == rng, "step smearing changed Geant4 RNG");
         std::cout << "Direct SD timing, binning, angle independence, energy and RNG checks passed\n";
         return 0;
     } catch (const std::exception& error) {

@@ -20,7 +20,6 @@ class DREMTubesSignalHelper {
 
     private:
 
-        static DREMTubesSignalHelper* instance;
 
 		const G4double fScinPEPerMeV = 9.5;
 		const G4double fCherPEPerPhoton = 0.153;
@@ -38,6 +37,7 @@ class DREMTubesSignalHelper {
     public:
 
     	static DREMTubesSignalHelper* Instance();
+        static G4bool IsTrappedPhoton(const G4Step* step);
         G4double GetBirksConstant() const { return fk_B; }
         G4double GetScinPEPerMeV() const { return fScinPEPerMeV; }
         G4double GetCherPEPerPhoton() const { return fCherPEPerPhoton; }
