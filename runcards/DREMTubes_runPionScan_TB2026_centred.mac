@@ -1,0 +1,59 @@
+# TB2026: 80 modules; beam centred at 550 mm shower depth.
+# Retain the production beam spot and tilts; shifts are solved from Ry(-h)*Rx(-v).
+/control/verbose 0
+/run/verbose 0
+/event/verbose 0
+/tracking/verbose 0
+/random/setSeeds 23456 78901
+/tbgeo/xshift 38.012353978528 mm
+/tbgeo/yshift 23.041422645461 mm
+/tbgeo/horizrot -2.5 deg
+/tbgeo/vertrot 2.5 deg
+/tbgeo/fibermap fibers.csv
+/tbgeo/towermap towers.csv
+/run/initialize
+/run/printProgress 100
+/gps/direction 0 0 1
+/gps/pos/type Plane
+/gps/pos/shape Rectangle
+/gps/pos/centre 7.5 -7.5 -3500 mm
+/gps/pos/halfx 17.5 mm
+/gps/pos/halfy 17.5 mm
+/gps/ene/type Mono
+/gps/particle pi+
+
+# Run 0: 5 GeV
+/gps/energy 5 GeV
+/run/beamOn 10000
+
+# Run 1: 10 GeV
+/gps/energy 10 GeV
+/run/beamOn 10000
+
+# Run 2: 20 GeV
+/gps/energy 20 GeV
+/run/beamOn 10000
+
+# Run 3: 30 GeV
+/gps/energy 30 GeV
+/run/beamOn 10000
+
+# Run 4: 40 GeV
+/gps/energy 40 GeV
+/run/beamOn 10000
+
+# Run 5: 60 GeV
+/gps/energy 60 GeV
+/run/beamOn 10000
+
+# Run 6: 80 GeV
+/gps/energy 80 GeV
+/run/beamOn 10000
+
+# Run 7: 100 GeV
+/gps/energy 100 GeV
+/run/beamOn 10000
+
+# Run 8: 120 GeV
+/gps/energy 120 GeV
+/run/beamOn 10000

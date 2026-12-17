@@ -1,0 +1,3 @@
+[submodule "sipm_digitizer/SimSiPM"]
+	path = digitization/SimSiPM
+	url = https://github.com/EdoPro98/SimSiPM.git

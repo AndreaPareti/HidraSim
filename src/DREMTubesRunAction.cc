@@ -40,6 +40,7 @@ DREMTubesRunAction::DREMTubesRunAction( DREMTubesEventAction* eventAction )
     auto analysisManager = G4AnalysisManager::Instance();
     analysisManager->SetVerboseLevel( 1 );
     analysisManager->SetNtupleMerging( 1 );
+    analysisManager->SetBasketEntries(100);
 
     //Using ROOT as analysisManager type, print it
     //
@@ -90,6 +91,18 @@ DREMTubesRunAction::DREMTubesRunAction( DREMTubesEventAction* eventAction )
     addD("NofSiPMScinDet");
     addD("NofSiPMCherDet");
 
+    // Raw SD binning and event identity, registered by name.
+    addD("CaloTimeStart");
+    addD("CaloTimeBinWidth");
+    addI("CaloTimeNBins");
+    addD("CaloDistanceStart");
+    addD("CaloDistanceBinWidth");
+    addI("CaloDistanceNBins");
+    addD("ScintillationDecayTime");
+    addD("ScintillationEffectiveVelocity");
+    addI("EventID");
+    addD("PrimaryCalorimeterEntryTime");
+
     //Vector columns (filled automatically)
     addV("VectorSignals", fEventAction->GetVectorSignals());
     addV("VectorSignalsCher", fEventAction->GetVectorSignalsCher());
@@ -97,6 +110,22 @@ DREMTubesRunAction::DREMTubesRunAction( DREMTubesEventAction* eventAction )
     addV("VecSPMT", fEventAction->GetVecSPMT());
     addV("VecCPMT", fEventAction->GetVecCPMT());
     addV("VecLeakCounter", fEventAction->GetVecLeakCounter());
+    // Sparse sensitive-detector collections use the same collection.member
+    // convention as the Key4hep IDEA fibre calorimeter. The time and distance
+    // members remain integer bin indices; their common binning is stored in
+    // the scalar metadata columns above.
+    analysisManager->CreateNtupleIColumn("DREMTCher.TowerID", fEventAction->GetCherenkovTowerIDs());
+    analysisManager->CreateNtupleIColumn("DREMTCher.CellID", fEventAction->GetCherenkovFiberIDs());
+    analysisManager->CreateNtupleIColumn("DREMTCher.ProductionTimeBin", fEventAction->GetCherenkovProductionTimeBins());
+    analysisManager->CreateNtupleIColumn("DREMTCher.ArrivalTimeBin", fEventAction->GetCherenkovTimeBins());
+    analysisManager->CreateNtupleIColumn("DREMTCher.DistanceBin", fEventAction->GetCherenkovDistanceBins());
+    analysisManager->CreateNtupleIColumn("DREMTCher.energy", fEventAction->GetCherenkovPhotonCounts());     // Cherenkov photon counts
+    analysisManager->CreateNtupleIColumn("DREMTScin.TowerID", fEventAction->GetScintillationTowerIDs());
+    analysisManager->CreateNtupleIColumn("DREMTScin.CellID", fEventAction->GetScintillationFiberIDs());
+    analysisManager->CreateNtupleIColumn("DREMTScin.ProductionTimeBin", fEventAction->GetScintillationProductionTimeBins());
+    analysisManager->CreateNtupleIColumn("DREMTScin.ArrivalTimeBin", fEventAction->GetScintillationTimeBins());
+    analysisManager->CreateNtupleIColumn("DREMTScin.DistanceBin", fEventAction->GetScintillationDistanceBins());
+    analysisManager->CreateNtupleDColumn("DREMTScin.energy", fEventAction->GetScintillationVisibleEnergies());  // Scintillation visible energy
     analysisManager->FinishNtuple();
 
 }

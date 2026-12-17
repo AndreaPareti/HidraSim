@@ -55,6 +55,19 @@ class DREMTubesEventAction : public G4UserEventAction {
 	std::vector<G4double>& GetVecCPMT() {return VecCPMT;}
     std::vector<G4double>& GetVecLeakCounter() {return VecLeakCounter;}
 
+        std::vector<G4int>& GetCherenkovTowerIDs() {return CherenkovTowerIDs;}
+        std::vector<G4int>& GetCherenkovFiberIDs() {return CherenkovFiberIDs;}
+        std::vector<G4int>& GetCherenkovProductionTimeBins() {return CherenkovProductionTimeBins;}
+        std::vector<G4int>& GetCherenkovTimeBins() {return CherenkovTimeBins;}
+        std::vector<G4int>& GetCherenkovDistanceBins() {return CherenkovDistanceBins;}
+        std::vector<G4int>& GetCherenkovPhotonCounts() {return CherenkovPhotonCounts;}
+        std::vector<G4int>& GetScintillationTowerIDs() {return ScintillationTowerIDs;}
+        std::vector<G4int>& GetScintillationFiberIDs() {return ScintillationFiberIDs;}
+        std::vector<G4int>& GetScintillationProductionTimeBins() {return ScintillationProductionTimeBins;}
+        std::vector<G4int>& GetScintillationTimeBins() {return ScintillationTimeBins;}
+        std::vector<G4int>& GetScintillationDistanceBins() {return ScintillationDistanceBins;}
+        std::vector<G4double>& GetScintillationVisibleEnergies() {return ScintillationVisibleEnergies;}
+
         //Fill vector of scintillating fibers with energy deposition
         //
         void AddVectorScin(G4double de, G4int fiber);
@@ -83,6 +96,25 @@ class DREMTubesEventAction : public G4UserEventAction {
     //
 
     private:
+        void StoreCalorimeterHits(const G4Event* event);
+        G4int EventID{-1};
+        G4double PrimaryCalorimeterEntryTime{-1.}; // Placeholder retained from the SD schema.
+        std::vector<G4int> CherenkovTowerIDs;
+        std::vector<G4int> CherenkovFiberIDs;
+        std::vector<G4int> CherenkovProductionTimeBins;
+        std::vector<G4int> CherenkovTimeBins;
+        std::vector<G4int> CherenkovDistanceBins;
+        std::vector<G4int> CherenkovPhotonCounts;
+        // Parallel sparse scintillation vectors. Each index identifies one
+        // production-time, arrival-time and longitudinal-distance cell.
+        std::vector<G4int> ScintillationTowerIDs;
+        std::vector<G4int> ScintillationFiberIDs;
+        std::vector<G4int> ScintillationProductionTimeBins;
+        std::vector<G4int> ScintillationTimeBins;
+        std::vector<G4int> ScintillationDistanceBins;
+        std::vector<G4double> ScintillationVisibleEnergies;
+        G4int CalorimeterHitsCollectionID{-1};
+
         G4double  EnergyScin; //Energy in scintillating fibers
         G4double  EnergyCher; //Energy in Cherenkov fibers
         G4int     NofCherDet; //Number of Cherenkov p.e. detected

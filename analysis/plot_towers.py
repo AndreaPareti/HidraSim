@@ -15,10 +15,12 @@ Examples
     python analysis/plot_towers.py towers.csv --color output_index_base --cmap plasma -o towers.png
 """
 import argparse
+import os
 
 import pandas as pd
-import matplotlib.pyplot as plt
+import matplotlib
 from matplotlib.collections import PatchCollection
+from matplotlib.lines import Line2D
 from matplotlib.patches import Rectangle
 
 
@@ -42,15 +44,15 @@ def color_patches(ax, pc, df, column, cmap):
         cbar.set_label(column)
     else:
         cats = list(pd.unique(series.astype(str)))
-        qual = plt.get_cmap(cmap or "tab10")
+        qual = matplotlib.colormaps[cmap or "tab10"]
         lut = {c: qual(i % qual.N) for i, c in enumerate(cats)}
         pc.set_facecolor([lut[str(v)] for v in series])
         pc.set_edgecolor("0.2")
         pc.set_linewidth(0.6)
         ax.add_collection(pc)
         handles = [
-            plt.Line2D([0], [0], marker="s", linestyle="", markeredgecolor="0.2",
-                       markerfacecolor=lut[c], label=c)
+            Line2D([0], [0], marker="s", linestyle="", markeredgecolor="0.2",
+                   markerfacecolor=lut[c], label=c)
             for c in cats
         ]
         ax.legend(handles=handles, title=column, loc="upper right", fontsize=8)
@@ -91,6 +93,20 @@ def main():
                    metavar=("W", "H"), help="figure size in inches")
     p.add_argument("-o", "--output", help="save figure to this file instead of showing")
     args = p.parse_args()
+
+    if args.output:
+        matplotlib.use("Agg")
+    elif (os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY")
+          and not os.environ.get("MPLBACKEND")):
+        # Some remote X11 displays lack XInput2. GTK can abort before Python can catch it.
+        try:
+            import tkinter
+        except ImportError:
+            pass
+        else:
+            matplotlib.use("TkAgg")
+
+    import matplotlib.pyplot as plt
 
     df = pd.read_csv(args.csv)
     for col in ("x", "y", "module_dx", "module_dy"):

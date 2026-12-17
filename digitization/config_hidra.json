@@ -1,0 +1,113 @@
+{
+  "postprocess": {
+    "seed": 12345,
+    "pmt_threshold_pe": 5,
+    "pmt": {
+      "scintillation": {
+        "pe_per_MeV": 6.0,
+        "attenuation_enabled": false,
+        "attenuation_length_mm": 3670.0
+      },
+      "cherenkov": {
+        "pe_per_photon": 0.153,
+        "attenuation_enabled": false,
+        "attenuation_length_mm": 3809.0
+      }
+    },
+    "sipm": {
+      "scintillation": {
+        "pe_per_MeV": 4.5,
+        "attenuation_enabled": false,
+        "attenuation_length_mm": 3670.0
+      },
+      "cherenkov": {
+        "pe_per_photon": 0.153,
+        "attenuation_enabled": false,
+        "attenuation_length_mm": 3809.0
+      }
+    }
+  },
+  "sipm_simulation": {
+    "seed": 12345,
+    "waveform_threshold_pe": 2.5,
+    "scintillation": {
+      "size_mm": 1.0,
+      "pitch_um": 10.0,
+      "sampling_ns": 0.1,
+      "signal_length_ns": 500.0,
+      "rise_time_ns": 1.0,
+      "fall_time_fast_ns": 50.0,
+      "recovery_time_ns": 50.0,
+      "snr_db": 120.0,
+      "cell_to_cell_gain_variation": 0.0,
+      "hit_distribution": "uniform",
+      "slow_component": {
+        "enabled": false,
+        "fall_time_ns": 100.0,
+        "fraction": 0.2
+      },
+      "dark_counts": {
+        "enabled": true,
+        "rate_hz": 250000.0
+      },
+      "cross_talk": {
+        "enabled": true,
+        "probability": 0.02
+      },
+      "delayed_cross_talk": {
+        "enabled": false,
+        "fraction": 0.05,
+        "time_constant_ns": 15.0
+      },
+      "after_pulsing": {
+        "enabled": false,
+        "probability": 0.03,
+        "fast_time_constant_ns": 10.0,
+        "slow_time_constant_ns": 80.0,
+        "slow_fraction": 0.5
+      }
+    },
+    "cherenkov": {
+      "size_mm": 1.0,
+      "pitch_um": 15.0,
+      "sampling_ns": 0.1,
+      "signal_length_ns": 500.0,
+      "rise_time_ns": 1.0,
+      "fall_time_fast_ns": 50.0,
+      "recovery_time_ns": 50.0,
+      "snr_db": 120.0,
+      "cell_to_cell_gain_variation": 0.0,
+      "hit_distribution": "uniform",
+      "slow_component": {
+        "enabled": false,
+        "fall_time_ns": 100.0,
+        "fraction": 0.2
+      },
+      "dark_counts": {
+        "enabled": true,
+        "rate_hz": 250000.0
+      },
+      "cross_talk": {
+        "enabled": true,
+        "probability": 0.02
+      },
+      "delayed_cross_talk": {
+        "enabled": false,
+        "fraction": 0.05,
+        "time_constant_ns": 15.0
+      },
+      "after_pulsing": {
+        "enabled": false,
+        "probability": 0.03,
+        "fast_time_constant_ns": 10.0,
+        "slow_time_constant_ns": 80.0,
+        "slow_fraction": 0.5
+      }
+    }
+  },
+  "output": {
+    "keep_sd_info": false,
+    "debug": false,
+    "waveforms_per_type": 0
+  }
+}

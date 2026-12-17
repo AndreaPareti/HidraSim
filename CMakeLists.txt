@@ -12,6 +12,8 @@ if(${CMAKE_VERSION} VERSION_LESS 3.12)
     cmake_policy(VERSION ${CMAKE_MAJOR_VERSION}.${CMAKE_MINOR_VERSION})
 endif()
 project(G4DREMTubes)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # Find Geant4 package, activating all available UI and Vis drivers by default
 #
@@ -80,3 +82,19 @@ add_custom_target(G4DREMTubes DEPENDS G4EMTubes)
 install(TARGETS DREMTubes DESTINATION bin)
 
 ##**************************************************
+
+# The production digitizer can also be built independently of Geant4.
+option(WITH_SIPM_DIGITIZER "Build the offline SiPM digitizer" OFF)
+if(WITH_SIPM_DIGITIZER)
+  enable_testing()
+  add_subdirectory(digitization)
+endif()
+
+include(CTest)
+if(BUILD_TESTING)
+  add_executable(sd_timing_tests tests/SDTimingTests.cc
+    src/DREMTubesCalorimeterSD.cc src/DREMTubesCalorimeterHit.cc
+    src/DREMTubesSignalHelper.cc)
+  target_link_libraries(sd_timing_tests ${Geant4_LIBRARIES})
+  add_test(NAME HidraSDTiming COMMAND sd_timing_tests)
+endif()

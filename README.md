@@ -101,8 +101,8 @@ Metadata is written through a temporary file; a write or rename failure stops
 the run with an explicit error. The writer uses the header-only `nlohmann/json`
 library, which is required at build time and adds no shared library dependency
 for simulation jobs. Event branches and simulation defaults are unchanged.
-CaloSD time/distance binning and SD timing settings will extend this metadata
-when that separate contribution is included.
+The SD production pipeline additionally records `binning` and `timing` settings,
+Geant4 version and command-line arguments. See the production workflow below.
 
 ## Output variables
 
@@ -306,3 +306,46 @@ Here is my standard Geant4 installation (example with Geant4.10.7.p01) starting 
    make -jN
    make install
    ```
+
+
+## Production pipeline with SD timing
+
+The simulation records SD hits and the legacy fast response together.
+Build the [offline digitizer](digitization/README.md) separately or add
+`-DWITH_SIPM_DIGITIZER=ON` to the Geant4 build. Keep each run's metadata
+beside its ROOT file and run both stages with one command.
+
+```sh
+python3 digitization/run_pipeline.py run build/DREMTubesout_Run0.root
+```
+
+Adjust [config.json](digitization/config.json) to change PE yields, attenuation
+or SiPM properties. Attenuation starts disabled. Use `postprocess` to save PE
+and `digitize` to try different sensor settings on the same PE.
+
+Both signals currently use `arrival_time = production_time + n * distance / c`,
+with n=1.59 for scintillation and n=1.49 for Cherenkov. Distance is measured along
+the local fibre axis to the positive-z readout. Scintillation production uses
+step midpoint position/time; Cherenkov uses the photon creation position/time.
+There is no angular travel-time correction or scintillation emission delay.
+Existing SD time/distance binning and hit acceptance are retained. The effective
+`ScintillationDecayTime` branch is zero. Nominal decay remains 3.2 ns in metadata.
+Raw ROOT files from the metadata-only version lack the SD inputs and must be
+regenerated. Existing SD arrival bins retain their original timing model.
+
+### Restore timing alternatives
+
+The original exponential sampler and angular propagation block remain commented
+in `src/DREMTubesCalorimeterSD.cc`.
+
+- To restore scintillation decay, replace `emissionDelay = 0` with the preserved
+  exponential declaration, and set `ScintillationDecayTime` in
+  `include/DREMTubesGeoPar.hh` to `ScintillationNominalDecayTime` (3.2 ns).
+- To restore Cherenkov angular transport, uncomment the preserved `timingCosine`
+  and `axialVelocity` block, replace the direct drift-time division with
+  `distanceToReadout / axialVelocity`, and update the propagation model and
+  angular-correction flag in the metadata writer.
+
+Rebuild and generate fresh Geant4 output after restoring either option.
+Postprocessing and digitization use the supplied arrival times without adding
+transport or emission delays again.

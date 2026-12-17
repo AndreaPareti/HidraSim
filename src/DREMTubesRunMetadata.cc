@@ -16,6 +16,7 @@
 #include "G4RunManager.hh"
 #include "G4SystemOfUnits.hh"
 #include "G4UImanager.hh"
+#include "G4Version.hh"
 
 #include <nlohmann/json.hpp>
 
@@ -28,6 +29,7 @@
 namespace {
 
 using Json = nlohmann::json;
+Json commandLine = Json::array();
 
 Json GetSoftware()
 {
@@ -113,8 +115,9 @@ Json GetSignalHelpers()
 
 } // namespace
 
-void hidra_run_metadata::Initialize()
+void hidra_run_metadata::Initialize(int argc, char** argv)
 {
+    for (int index = 0; index < argc; ++index) commandLine.push_back(argv[index]);
     // The usual short UI history would discard setup commands in long scans.
     // Retain commands in memory; no fixed-name history file is created.
     G4UImanager::GetUIpointer()->SetMaxHistSize(std::numeric_limits<int>::max());
@@ -130,6 +133,25 @@ void hidra_run_metadata::Write(const G4Run& run)
     const Json metadata = {
         {"schema_version", 1},
         {"software", GetSoftware()},
+        {"geant4_version", std::string(G4Version)},
+        {"command_line", commandLine},
+        {"binning", {
+            {"time_start_ns", CalorimeterTimeStart / ns},
+            {"time_bin_width_ns", CalorimeterTimeBinWidth / ns},
+            {"time_bins", NofCalorimeterTimeBins},
+            {"distance_start_mm", CalorimeterDistanceStart / mm},
+            {"distance_bin_width_mm", CalorimeterDistanceBinWidth / mm},
+            {"distance_bins", NofCalorimeterDistanceBins}
+        }},
+        {"timing", {
+            {"propagation_model", "axial_refractive_index"},
+            {"scintillation_refractive_index", ScintillationRefractiveIndex},
+            {"cherenkov_refractive_index", CherenkovRefractiveIndex},
+            {"scintillation_emission_delay_enabled", ScintillationDecayTime > 0.},
+            {"scintillation_decay_time_ns", ScintillationDecayTime / ns},
+            {"scintillation_nominal_decay_time_ns", ScintillationNominalDecayTime / ns},
+            {"cherenkov_angular_correction_enabled", false}
+        }},
         {"run_id", run.GetRunID()},
         {"threads", manager->GetNumberOfThreads()},
         {"requested_events", manager->GetNumberOfEventsToBeProcessed()},

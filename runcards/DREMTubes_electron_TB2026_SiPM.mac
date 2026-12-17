@@ -1,0 +1,26 @@
+# TB2026 electron calibration. Run in a separate output directory per card.
+# At 200 mm depth the beam centre is at local (0, 0) mm, between SiPM towers 37 and 42.
+# The active front is at local z = -1250.18 mm. Keep the production tilts and spot.
+/control/verbose 0
+/run/verbose 0
+/event/verbose 0
+/tracking/verbose 0
+/random/setSeeds 12345 67890
+/tbgeo/xshift 53.264608959368 mm
+/tbgeo/yshift 38.308208223329 mm
+/tbgeo/horizrot -2.5 deg
+/tbgeo/vertrot 2.5 deg
+/tbgeo/fibermap fibers.csv
+/tbgeo/towermap towers.csv
+/run/initialize
+/run/printProgress 100
+/gps/direction 0 0 1
+/gps/pos/type Plane
+/gps/pos/shape Rectangle
+/gps/pos/centre 7.5 -7.5 -3500 mm
+/gps/pos/halfx 17.5 mm
+/gps/pos/halfy 17.5 mm
+/gps/ene/type Mono
+/gps/particle e-
+/gps/energy 20 GeV
+/run/beamOn 2000

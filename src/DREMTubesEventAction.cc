@@ -11,6 +11,9 @@
 //
 #include "DREMTubesEventAction.hh"
 #include "DREMTubesRunAction.hh"
+#include "DREMTubesCalorimeterHit.hh"
+#include "G4HCofThisEvent.hh"
+#include "G4SDManager.hh"
 #include "DREMTubesDetectorConstruction.hh"
 //Includers from Geant4
 //
@@ -76,10 +79,12 @@ G4int DREMTubesEventAction::ColumnId(const std::string& name) const {
 
 //Define BeginOfEventAction() and EndOfEventAction() methods
 //
-void DREMTubesEventAction::BeginOfEventAction(const G4Event*) {
+void DREMTubesEventAction::BeginOfEventAction(const G4Event* event) {
 
     //Initialize data memebers at begin of each event
     //
+    EventID = event->GetEventID();
+    PrimaryCalorimeterEntryTime = -1.;
     EnergyScin = 0.;
     EnergyCher = 0.;
     NofCherDet = 0;
@@ -100,6 +105,19 @@ void DREMTubesEventAction::BeginOfEventAction(const G4Event*) {
     VecCPMT.clear();
     VecTowerE.clear();
     VecLeakCounter.clear();
+    CherenkovTowerIDs.clear();
+    CherenkovFiberIDs.clear();
+    CherenkovProductionTimeBins.clear();
+    CherenkovTimeBins.clear();
+    CherenkovDistanceBins.clear();
+    CherenkovPhotonCounts.clear();
+    ScintillationTowerIDs.clear();
+    ScintillationFiberIDs.clear();
+    ScintillationProductionTimeBins.clear();
+    ScintillationTimeBins.clear();
+    ScintillationDistanceBins.clear();
+    ScintillationVisibleEnergies.clear();
+
 
     VectorSignals.assign(NoFibersTower*NoModulesSiPM, 0.);
     VectorSignalsCher.assign(NoFibersTower*NoModulesSiPM, 0.);
@@ -111,7 +129,7 @@ void DREMTubesEventAction::BeginOfEventAction(const G4Event*) {
 
 }
 
-void DREMTubesEventAction::EndOfEventAction(const G4Event* ) {
+void DREMTubesEventAction::EndOfEventAction(const G4Event* event) {
 
     G4AnalysisManager* analysisManager = G4AnalysisManager::Instance();
 
@@ -153,9 +171,71 @@ void DREMTubesEventAction::EndOfEventAction(const G4Event* ) {
     analysisManager->FillNtupleDColumn(ColumnId("NofPMTCherDet"), NofCherDet);
     analysisManager->FillNtupleDColumn(ColumnId("NofSiPMScinDet"), NofPheSciSiPM);
     analysisManager->FillNtupleDColumn(ColumnId("NofSiPMCherDet"), NofPheCerSiPM);
+    StoreCalorimeterHits(event);
+    analysisManager->FillNtupleDColumn(ColumnId("CaloTimeStart"), CalorimeterTimeStart/ns);
+    analysisManager->FillNtupleDColumn(ColumnId("CaloTimeBinWidth"), CalorimeterTimeBinWidth/ns);
+    analysisManager->FillNtupleIColumn(ColumnId("CaloTimeNBins"), NofCalorimeterTimeBins);
+    analysisManager->FillNtupleDColumn(ColumnId("CaloDistanceStart"), CalorimeterDistanceStart/mm);
+    analysisManager->FillNtupleDColumn(ColumnId("CaloDistanceBinWidth"), CalorimeterDistanceBinWidth/mm);
+    analysisManager->FillNtupleIColumn(ColumnId("CaloDistanceNBins"), NofCalorimeterDistanceBins);
+    analysisManager->FillNtupleDColumn(ColumnId("ScintillationDecayTime"), ScintillationDecayTime/ns);
+    analysisManager->FillNtupleDColumn(ColumnId("ScintillationEffectiveVelocity"), ScintillationEffectiveVelocity/(mm/ns));
+    analysisManager->FillNtupleIColumn(ColumnId("EventID"), EventID);
+    analysisManager->FillNtupleDColumn(ColumnId("PrimaryCalorimeterEntryTime"), PrimaryCalorimeterEntryTime/ns);
     analysisManager->AddNtupleRow();
     //Vector entries in ntuple are automatically filled
 
 }
 
 //**************************************************
+void DREMTubesEventAction::StoreCalorimeterHits(const G4Event* event)
+{
+    auto* hitCollections = event->GetHCofThisEvent();
+    if (!hitCollections) {
+        return;
+    }
+
+    if (CalorimeterHitsCollectionID < 0) {
+        CalorimeterHitsCollectionID = G4SDManager::GetSDMpointer()->GetCollectionID(
+            "CalorimeterHits");
+    }
+
+    if (CalorimeterHitsCollectionID < 0) {
+        return;
+    }
+
+    const auto* hits = static_cast<const DREMTubesCalorimeterHitsCollection*>(
+        hitCollections->GetHC(CalorimeterHitsCollectionID));
+    if (!hits) {
+        return;
+    }
+
+    for (const auto* hit : *hits->GetVector()) {
+        if (!hit->IsCherenkov()) {
+            for (const auto& [bins, visibleEnergy] :
+                 hit->GetScintillationBinStructure()) {
+                const auto& [productionTimeBin, timeBin, distanceBin] = bins;
+                ScintillationTowerIDs.push_back(hit->GetTowerID());
+                ScintillationFiberIDs.push_back(hit->GetFiberID());
+                ScintillationProductionTimeBins.push_back(productionTimeBin);
+                ScintillationTimeBins.push_back(timeBin);
+                ScintillationDistanceBins.push_back(distanceBin);
+                ScintillationVisibleEnergies.push_back(visibleEnergy/MeV);
+            }
+            continue;
+        }
+
+        // These output vectors are parallel. Each index describes one occupied
+        // (tower, fibre, production-time bin, arrival-time bin, distance bin)
+        // cell and the number of photons sharing those coordinates.
+        for (const auto& [bins, count] : hit->GetPhotonBinStructure()) {
+            const auto& [productionTimeBin, timeBin, distanceBin] = bins;
+            CherenkovTowerIDs.push_back(hit->GetTowerID());
+            CherenkovFiberIDs.push_back(hit->GetFiberID());
+            CherenkovProductionTimeBins.push_back(productionTimeBin);
+            CherenkovTimeBins.push_back(timeBin);
+            CherenkovDistanceBins.push_back(distanceBin);
+            CherenkovPhotonCounts.push_back(count);
+        }
+    }
+}

@@ -1,0 +1,5 @@
+{
+  "root": "@ROOT_BINDIR@/root",
+  "prefix": "@HIDRA_ROOT_PREFIX@",
+  "library_dir": "@ROOT_LIBRARY_DIR@"
+}

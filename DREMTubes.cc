@@ -114,7 +114,7 @@ int main(int argc, char** argv) {
 
     // Get the pointer to the User Interface manager
     auto UImanager = G4UImanager::GetUIpointer();
-    hidra_run_metadata::Initialize();
+    hidra_run_metadata::Initialize(argc, argv);
 
     // Process macro or start UI session
     //

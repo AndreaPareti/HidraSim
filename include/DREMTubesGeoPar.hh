@@ -2,6 +2,28 @@
 /* Select prototype geometry and ancillaries setup */
 /***************************************************/
 #include "G4SystemOfUnits.hh"
+#include "G4PhysicalConstants.hh"
+
+// Sparse SD bins: 0 is underflow, N+1 is overflow.
+const G4double CalorimeterTimeStart = 0.0 * ns;
+const G4double CalorimeterTimeEnd = 100.0 * ns;
+const G4double CalorimeterTimeBinWidth = 0.1 * ns;
+const G4int NofCalorimeterTimeBins = 1000;
+const G4double CalorimeterDistanceStart = 0.0 * mm;
+const G4double CalorimeterDistanceEnd = 2500.0 * mm;
+const G4double CalorimeterDistanceBinWidth = 10.0 * mm;
+const G4int NofCalorimeterDistanceBins = 250;
+
+// Direct axial transport: arrival = production + distance * n / c.
+const G4double ScintillationRefractiveIndex = 1.59;
+const G4double CherenkovRefractiveIndex = 1.49;
+const G4double ScintillationEffectiveVelocity = c_light / ScintillationRefractiveIndex;
+const G4double CherenkovEffectiveVelocity = c_light / CherenkovRefractiveIndex;
+// Nominal BCF12 decay retained for restoring the commented exponential sampler.
+const G4double ScintillationNominalDecayTime = 3.2 * ns;
+const G4double ScintillationDecayTime = 0.0 * ns; // Effective delay: disabled.
+
+
 // 
 // Ancillaries
 //
@@ -70,6 +92,7 @@ const G4bool TruthLeakageIn = true;
 
 
 
+/*
 // 70 modules -> TB25
 const G4int NofmodulesX = 5;
 const G4int NofmodulesY = 18;
@@ -100,9 +123,8 @@ const G4int NoModulesActive=70;
 const G4double moduleZ = (2500.)*mm;
 const G4bool irot=false;
 const G4int NoFibersTower=NofFiberscolumn*NofFibersrow/2;
+*/
 
-
-/*
 // 80 modules -> TB26 (HiDRa geometry, SiPMs placed in two towers)
 const G4int NofmodulesX = 5;
 const G4int NofmodulesY = 20;
@@ -134,7 +156,8 @@ const G4int NofFibersrow = 16;
 const G4int NoModulesActive=80;
 const G4double moduleZ = (2500.)*mm;
 const G4bool irot=false;
-const G4int NoFibersTower=NofFiberscolumn*NofFibersrow/2;*/
+const G4int NoFibersTower=NofFiberscolumn*NofFibersrow/2;
+
 
 
 

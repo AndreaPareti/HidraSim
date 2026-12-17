@@ -1,0 +1,27 @@
+# TB2026 electron calibration. Run in a separate output directory per card.
+# At 200 mm depth the beam centre is at local (-192, 0) mm, between PMT columns
+# 1 and 2 from negative x (global_col 0 and 1, towers 39/44 and 38/43).
+# Keep the SiPM card's platform position. Shift the beam by -192*cos(2.5 deg) mm in x.
+/control/verbose 0
+/run/verbose 0
+/event/verbose 0
+/tracking/verbose 0
+/random/setSeeds 12345 67890
+/tbgeo/xshift 62.323101820898 mm        # hit tower 71
+/tbgeo/yshift -133.028373375746 mm      # hit tower 71
+/tbgeo/horizrot -2.5 deg
+/tbgeo/vertrot 2.5 deg
+
+/run/initialize
+/run/printProgress 100
+
+/gps/direction 0 0 1
+/gps/pos/type Plane
+/gps/pos/shape Rectangle
+/gps/pos/centre 7.500000000000 -7.500000000000 -3500 mm
+/gps/pos/halfx 17.5 mm
+/gps/pos/halfy 17.5 mm
+/gps/ene/type Mono
+/gps/particle e-
+/gps/energy 20 GeV
+/run/beamOn 1000

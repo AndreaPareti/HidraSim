@@ -6,3 +6,13 @@ build-container/
 *.csv
 analysis/*.root
 .devcontainer/.env
+
+analysis/processing/
+analysis/sd-analysis/
+__pycache__/
+analysis/.stage-*/
+analysis/cross_validation_*.pdf
+analysis/cross_validation_*_summary.png
+analysis/event-displays/
+analysis/electron-scan-results/
+analysis/pion-scan-results/
