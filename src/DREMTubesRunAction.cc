@@ -77,6 +77,9 @@ DREMTubesRunAction::DREMTubesRunAction( DREMTubesEventAction* eventAction )
     addD("EnergyScin");
     addD("EnergyCher");
     addD("PSEnergy");
+    
+    //Backscattering
+    addD("BackscatterEnergy");
 
     //Leakage energy (l = lateral, d = longitudinal)
     addD("EscapedEnergyl");

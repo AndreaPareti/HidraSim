@@ -73,6 +73,7 @@ class DREMTubesDetectorConstruction : public G4VUserDetectorConstruction {
         //const G4VPhysicalVolume* GetLeakCntPV() const;
         const G4VPhysicalVolume* GetLeakCntlPV() const;
         const G4VPhysicalVolume* GetLeakCntdPV() const;
+        const G4VPhysicalVolume* GetBackscatterPV() const;
         const G4VPhysicalVolume* GetWorldPV() const;
 
         //Other methods
@@ -135,6 +136,7 @@ class DREMTubesDetectorConstruction : public G4VUserDetectorConstruction {
 				//G4VPhysicalVolume* fLeakCntPV; //PV: lekage counter
                 G4VPhysicalVolume* fLeakCntlPV; //PV: lateral leakage counter
                 G4VPhysicalVolume* fLeakCntdPV; //PV: longitudinal leakage counter
+                G4VPhysicalVolume* fBackscatterPV; //PV: backscattering detector plane
 				G4VPhysicalVolume* fWorldPV;   //PV: wourld volume
 
         //Pointer to messenger for UI
@@ -182,6 +184,9 @@ inline const G4VPhysicalVolume* DREMTubesDetectorConstruction::GetLeakCntlPV() c
 }
 inline const G4VPhysicalVolume* DREMTubesDetectorConstruction::GetLeakCntdPV() const {
     return fLeakCntdPV;
+}
+inline const G4VPhysicalVolume* DREMTubesDetectorConstruction::GetBackscatterPV() const {
+    return fBackscatterPV;
 }
 
 inline const G4VPhysicalVolume* DREMTubesDetectorConstruction::GetWorldPV() const {
