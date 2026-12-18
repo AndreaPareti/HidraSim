@@ -38,6 +38,8 @@ DREMTubesRunAction::DREMTubesRunAction( DREMTubesEventAction* eventAction )
     auto analysisManager = G4AnalysisManager::Instance();
     analysisManager->SetVerboseLevel( 1 );
     analysisManager->SetNtupleMerging( 1 );
+   //Limit per-thread buffering of ntuple rows (default 4000 x ~64 kB/event of SiPM vectors ~ 250 MB/thread)
+    analysisManager->SetBasketEntries(100);
 
     //Using ROOT as analysisManager type, print it
     //
