@@ -67,7 +67,7 @@ N.B.: Every time ./DREMTubes is launched, it will start from Run 0, and overwrit
 | `software` | Full build-time Git commit (`git_commit`) and whether tracked files had staged or unstaged changes (`edited_over_last_commit`). |
 | `commands_through_run_start` | Chronological Geant4 command history, including commands executed by nested macros. The current `/run/beamOn` command is included. |
 | `geometry` | Module/fibre counts, dimensions, packing factor, module/readout maps, module orientation, ancillary detector settings, and constructed shifts/tilts. |
-| `readout` | Smearing mode, step seed and attenuation flags for the SD and independent legacy response. |
+| `readout` | The sensitive detector seed and unattenuated generation yields in PE per visible MeV and PE per trapped photon. |
 | `physics` | Selected reference physics list and registered optical-photon processes with their activation status on the master. |
 | `signal_helper_defaults` | Birks constant, scintillation/Cherenkov PE yields, and attenuation lengths read from the same constants used by the fast signal calculations. The yields currently apply to both PMTs and SiPMs. |
 
@@ -213,7 +213,6 @@ Parser options
    * -m macro.mac: pass a Geant4 macro card (example -m DREMTubes_run.mac available in source directory and automatically copied in build directory) 
    * -t integer: pass number of threads for multi-thread execution (example -t 3, default t=2)
    * -pl Physics_List: select Geant4 physics list (example -pl FTFP_BERT)
-   * -smearing step|offline selects where the sensitive detector response is sampled. The default is step.
    * -opt FullOptic: boolean variable to switch on (true) the optical photon propagation in fibers (example -opt true, default false) -> NOTE: Not available any longer
 
 ### Build, compile and execute on lxplus and machines with CVMFS (ALMA9)
@@ -312,33 +311,41 @@ Here is my standard Geant4 installation (example with Geant4.10.7.p01) starting 
    ```
 
 
-## Lightweight production and offline studies
+## Light generation, thinning and digitization
 
-Build the [SiPM digitizer](digitization/README.md) separately or use
-`-DWITH_SIPM_DIGITIZER=ON` in the Geant4 build. Run each simulation in a
-fresh directory because run IDs restart at zero. From the repository root:
+Build the [SiPM digitizer](digitization/README.md) separately or configure
+the Geant4 build with `-DWITH_SIPM_DIGITIZER=ON`. Run each simulation in a
+fresh directory because run IDs restart at zero. From the repository root,
+generate a sample once and try two different responses on the same showers.
 
 ```sh
-mkdir -p build/production build/study
+mkdir -p build/production
 (cd build/production && ../DREMTubes -m ../../DREMTubes_run.mac -t 4)
-python3 digitization/run_pipeline.py run build/production/DREMTubesout_Run0.root
-
-# Save unsmeared SD bins to vary light yields without repeating transport.
-(cd build/study && ../DREMTubes -m ../../DREMTubes_run.mac -t 4 -smearing offline)
-python3 digitization/run_pipeline.py run build/study/DREMTubesout_Run0.root --config digitization/config_hidra.json
+input=build/production/DREMTubesout_Run0.root
+python3 digitization/run_pipeline.py run "$input" --output-dir analysis/default
+python3 digitization/run_pipeline.py run "$input" --config digitization/config_hidra.json --output-dir analysis/hidra
 ```
 
-Both modes keep `VectorSignals`, `VectorSignalsCher`, `VecSPMT`, `VecCPMT`,
-their totals, truth and `BackscatterEnergy`. The fast response still makes
-its own Poisson draws and applies attenuation. It serves as an independent
-comparison. Only sensitive detector (SD) bins feed the SiPM pipeline.
+1. **Geant4** samples unattenuated photoelectrons (PE) at each step. The
+   sensitive detector (SD) merges contributions in the same fibre and
+   production-time, arrival-time and distance bin. Only positive counts are stored.
+2. **Postprocessing** selects the target yield and attenuation for each
+   readout from the JSON configuration. Each PE survives with probability
+   `(target yield / generated yield) × attenuation`. One binomial draw per bin
+   implements both effects before merging arrivals.
+3. **Digitization** sends the surviving PE and arrival times to SimSiPM.
+   PMTs retain the tower totals and threshold crossing times from postprocessing.
 
-| Geant4 mode | `DREMTScin` | `DREMTCher` |
-| --- | --- | --- |
-| `-smearing step` (default) | `.nDetectedPE` from Poisson(9.5 × visible MeV) per charged step | `.nDetectedPE` from Poisson(0.153) per trapped optical photon |
-| `-smearing offline` | `.energy` in Birks-corrected MeV | `.energy` in trapped photons |
+| SD branch | Independent Poisson draw in Geant4 |
+| --- | --- |
+| `DREMTScin.nDetectedPE` | Mean of 20 × Birks-corrected visible MeV per charged step |
+| `DREMTCher.nDetectedPE` | Mean of 0.50 per trapped optical photon |
 
-Step mode samples before merging bins and stores only positive integer counts.
+The stepping action independently samples and attenuates the legacy response
+at 9.5 PE/MeV and 0.153 PE per trapped photon. It fills `VectorSignals`,
+`VectorSignalsCher`, `VecSPMT` and `VecCPMT` for comparison. Their totals,
+truth and `BackscatterEnergy` remain available in the simulation tree.
+
 The SD uses a separate random engine seeded with 12345, run ID and event ID.
 Geant4 calls the SD first, then the legacy stepping action. Both read the same
 boundary status. The stepping action terminates fibre photons after the legacy

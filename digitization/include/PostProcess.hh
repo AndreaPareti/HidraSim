@@ -7,14 +7,15 @@
 namespace hidra::digitizer {
 class PostProcessor {
   public:
-    PostProcessor(const PostSettings& settings, const pipeline::Geometry& geometry)
-        : settings(settings), geometry(geometry), random(settings.seed) {}
+    PostProcessor(const PostSettings& settings, const pipeline::Geometry& geometry,
+                  double generatedScin, double generatedCher);
     ProcessedEvent Process(const RawEvent& event);
 
   private:
     Signal ProcessSignal(const std::vector<Cell>& cells, const RawEvent& event, bool cher);
     const PostSettings& settings;
     const pipeline::Geometry& geometry;
+    double generatedScin, generatedCher;
     TRandom3 random; // Seed once, then preserve the stored event and cell order.
 };
 } // namespace hidra::digitizer

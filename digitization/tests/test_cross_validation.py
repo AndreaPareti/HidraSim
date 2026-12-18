@@ -1,4 +1,4 @@
-"""Attenuation closure tests; require ROOT, but no digitizer or Geant4."""
+"""Attenuation closure tests; require ROOT and a built digitizer."""
 import json
 import math
 from pathlib import Path
@@ -16,7 +16,8 @@ sys.path.pop(0)
 
 
 def metadata():
-    return dict(run_id=7,signal_helper_defaults=dict(scin_attenuation_length_mm=1234.,cher_attenuation_length_mm=2345.),
+    return dict(run_id=7,readout=dict(step_seed=12345,scin_pe_per_MeV=20.,cher_pe_per_photon=.5),
+                signal_helper_defaults=dict(scin_attenuation_length_mm=1234.,cher_attenuation_length_mm=2345.),
                 geometry=dict(n_modules_x=3,n_modules_y=1,active_modules=3,fibers_columns=2,fibers_rows=4,
                               tube_radius_mm=1.,packing_factor=1.733,module_length_mm=2500.,rotated_modules=False,
                               module_map=[0,1,2],sipm_modules=[2,0]),
@@ -103,6 +104,10 @@ class CrossValidationTests(unittest.TestCase):
         expected2=factors*10.*9.5+79*5.*9.5*math.exp(-2500./1234.)
         module2=report['modules'][2]['scintillation']
         self.assertAlmostEqual(module2['sd_expectation']['total'],expected2,places=8)
+        p = 9.5/20.
+        far = p*math.exp(-2500./1234.)
+        variance = factors*200*p*(1-p)+79*100*far*(1-far)
+        self.assertAlmostEqual(module2['binomial_variance'],variance,places=8)
         module0=report['modules'][0]['scintillation']
         expected0=sum(1+e%3 for e in range(80) if e!=1)*20.*9.5*math.exp(-5./1234.)
         self.assertAlmostEqual(module0['sd_expectation']['total'],expected0,places=8)
@@ -113,7 +118,7 @@ class CrossValidationTests(unittest.TestCase):
             total=report['totals'][signal]
             for kind in ('legacy','processed','sd_expectation'):
                 self.assertAlmostEqual(total[kind]['total'],sum(m[signal][kind]['total'] for m in report['modules']))
-            self.assertLess(abs(total['processed_poisson_pull']),5.)
+            self.assertLess(abs(total['processed_binomial_pull']),5.)
         self.assertEqual(record['execution']['cleanup']['status'],'removed')
         self.assertEqual(self.source.read_bytes(),original)
         out=self.base/'normal'

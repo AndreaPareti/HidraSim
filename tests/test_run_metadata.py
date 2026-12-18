@@ -17,6 +17,11 @@ REPO=Path(__file__).resolve().parents[1]
 
 @unittest.skipUnless(SIM and Path(SIM).is_file(), 'set HIDRA_SIMULATION with Geant4 runtime configured')
 class RunMetadataTests(unittest.TestCase):
+    def test_no_offline_mode(self):
+        result = subprocess.run([SIM, "-smearing", "offline"], capture_output=True, text=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("DREMTubes usage", result.stdout + result.stderr)
+
     def test_master_only_multiple_runs_and_numerics(self):
         with tempfile.TemporaryDirectory(prefix='hidra-run-metadata-') as temp:
             base=Path(temp)
@@ -48,10 +53,11 @@ class RunMetadataTests(unittest.TestCase):
                         'geometry', 'binning', 'timing', 'signal_helper_defaults', 'software', 'physics', 'readout',
                     })
                     self.assertTrue(metadata['geometry']['backscatter_enabled'])
-                    self.assertEqual(metadata['readout']['smearing'], 'step')
-                    self.assertFalse(metadata['readout']['sd_attenuation_applied'])
-                    self.assertTrue(metadata['readout']['legacy_attenuation_applied'])
+                    self.assertEqual(metadata['readout'], {
+                        'step_seed': 12345, 'scin_pe_per_MeV': 20., 'cher_pe_per_photon': .50})
                     defaults=metadata['signal_helper_defaults']
+                    self.assertEqual(defaults['scin_pe_per_MeV'], 9.5)
+                    self.assertEqual(defaults['cher_pe_per_photon'], .153)
                     self.assertTrue({'scin_attenuation_length_mm','cher_attenuation_length_mm'} <= set(defaults))
                     self.assertEqual(metadata['timing']['propagation_model'],'axial_refractive_index')
                     self.assertFalse(metadata['timing']['scintillation_emission_delay_enabled'])
@@ -70,7 +76,7 @@ class RunMetadataTests(unittest.TestCase):
                         '!tree->GetBranch("ScintillationEffectiveVelocity")||tree->GetBranch("CaloTimeStart_ns"))gSystem->Exit(1);'
                         'if(!tree->GetBranch("DREMTScin.nDetectedPE")||!tree->GetBranch("DREMTCher.nDetectedPE")||'
                         '!tree->GetBranch("BackscatterEnergy")||!tree->GetBranch("VectorSignals")||'
-                        '!tree->GetBranch("VectorSignalsCher")||tree->GetBranch("DREMTScin.energy"))gSystem->Exit(1);'
+                        '!tree->GetBranch("VectorSignalsCher")||tree->GetBranch("DREMTScin.energy")||tree->GetBranch("DREMTCher.energy"))gSystem->Exit(1);'
                         'tree->GetEntry(0);'
                         f'if(std::abs(tree->GetLeaf("CaloTimeBinWidth")->GetValue()-{metadata["binning"]["time_bin_width_ns"]})>1.e-12)gSystem->Exit(1);'
                         f'if(std::abs(tree->GetLeaf("CaloDistanceBinWidth")->GetValue()-{metadata["binning"]["distance_bin_width_mm"]})>1.e-12)gSystem->Exit(1);'
@@ -80,14 +86,11 @@ class RunMetadataTests(unittest.TestCase):
                 if threads != 1:
                     continue
                 # Equal transport seeds must give identical legacy vectors and truth.
-                for name, command in [('offline', [SIM, '-smearing', 'offline']),
-                                      ('reference', [REFERENCE])]:
-                    if not command[0]:
-                        continue
-                    other = base / name
+                if REFERENCE:
+                    other = base / 'reference'
                     other.mkdir()
                     with (other / 'simulation.log').open('w') as log:
-                        subprocess.run(command + ['-m', str(macro), '-t', '1'], cwd=other,
+                        subprocess.run([REFERENCE, '-m', str(macro), '-t', '1'], cwd=other,
                                        stdout=log, stderr=subprocess.STDOUT, check=True)
                     for run in (0, 1):
                         filename = f'DREMTubesout_Run{run}.root'

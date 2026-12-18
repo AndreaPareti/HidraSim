@@ -40,8 +40,7 @@ void MakePipelineFixture(const char* path, const char* failure = "") {
         tree.Branch((p + "DistanceBin").c_str(), &distance);
         tree.Branch((p + "ProductionTimeBin").c_str(), &production);
     }
-    const bool step = std::string(failure) == "step";
-    if (step) {
+    if (std::string(failure) != "raw-energy") {
         tree.Branch("DREMTScin.nDetectedPE", &photons);
         tree.Branch("DREMTCher.nDetectedPE", &photons);
     } else {
@@ -72,7 +71,7 @@ void MakePipelineFixture(const char* path, const char* failure = "") {
         if (id == 7 && std::string(failure) == "mismatch")
             fibre.pop_back();
         if (id == 7 && std::string(failure) == "negative")
-            visible[0] = -1;
+            photons[0] = -1;
         if (id == 7 && std::string(failure) == "channel")
             fibre[0] = 9999;
         tree.Fill();

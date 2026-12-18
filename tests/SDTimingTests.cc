@@ -39,7 +39,7 @@ int main() {
         photon->SetProcessManager(new G4ProcessManager(photon));
         auto* boundary = new Boundary;
         photon->GetProcessManager()->AddDiscreteProcess(boundary);
-        auto* sd = new DREMTubesCalorimeterSD("/DREMTubes/CalorimeterSD", "CalorimeterHits", false);
+        auto* sd = new DREMTubesCalorimeterSD("/DREMTubes/CalorimeterSD", "CalorimeterHits");
         G4SDManager::GetSDMpointer()->AddNewDetector(sd);
         G4HCofThisEvent event(G4SDManager::GetSDMpointer()->GetCollectionCapacity());
         sd->Initialize(&event);
@@ -91,7 +91,9 @@ int main() {
         const auto rng = G4Random::getTheEngine()->put();
         for (double z : {-100.*mm, 1250.*mm}) {
             deposit(false, z, 1.);
-            for (double cosine : {-1., -.2, 0., .2, 1.}) deposit(true, z, cosine);
+            // Exercise all angles often enough to populate both distance bins.
+            for (int repeat = 0; repeat < 12; ++repeat)
+                for (double cosine : {-1., -.2, 0., .2, 1.}) deposit(true, z, cosine);
         }
         Check(G4Random::getTheEngine()->put() == rng, "simplified SD timing consumed random numbers");
         const auto id = G4SDManager::GetSDMpointer()->GetCollectionID("CalorimeterHits");
@@ -111,36 +113,16 @@ int main() {
                 Check(std::abs(recorded-expected) <= .050001*ns, "arrival differs from t+n*d/c");
                 Check(std::abs(recordedProduction-production) <= .050001*ns, "incorrect production time");
             };
-            if (hit->IsCherenkov()) {
-                Check(hit->GetPhotonCount() == 10, "Cherenkov photon count changed");
-                Check(hit->GetPhotonBinStructure().size() == 2, "Cherenkov timing depends on angle");
-                for (const auto& cell : hit->GetPhotonBinStructure()) {
-                    Check(cell.second == 5, "photon directions were not grouped at the same time");
-                    checkTime(cell, true);
-                }
-            } else {
-                Check(hit->GetScintillationBinStructure().size() == 2, "unexpected scintillation time cells");
-                double total = 0.;
-                for (const auto& cell : hit->GetScintillationBinStructure()) {
-                    checkTime(cell, false);
-                    total += cell.second;
-                }
-                const double expected = 2.*DREMTubesSignalHelper::Instance()->ApplyBirks(2.*MeV, 10.*mm);
-                Check(std::abs(total-expected) < 1.e-12, "visible energy changed");
-            }
+            Check(hit->GetPhotonBinStructure().size() == 2, "wrong timing or angle dependence");
+            for (const auto& cell : hit->GetPhotonBinStructure())
+                checkTime(cell, hit->IsCherenkov());
         }
         Check(ScintillationDecayTime == 0., "effective delay must be zero");
         G4HCofThisEvent next(G4SDManager::GetSDMpointer()->GetCollectionCapacity());
         sd->Initialize(&next);
         Check(static_cast<DREMTubesCalorimeterHitsCollection*>(next.GetHC(id))->entries() == 0, "event reset failed");
-        // Run the same step fixture through the production readout. Check each
-        // draw before bin merging, including zero draws and rejected photons.
-        sd = new DREMTubesCalorimeterSD("/DREMTubes/StepSD", "StepHits", true);
-        G4SDManager::GetSDMpointer()->AddNewDetector(sd);
-        G4HCofThisEvent production(G4SDManager::GetSDMpointer()->GetCollectionCapacity());
-        sd->Initialize(&production);
-        const auto stepID = G4SDManager::GetSDMpointer()->GetCollectionID("StepHits");
-        auto* sampled = static_cast<DREMTubesCalorimeterHitsCollection*>(production.GetHC(stepID));
+        // Reinitialization resets the independent PE stream for this fixture.
+        auto* sampled = static_cast<DREMTubesCalorimeterHitsCollection*>(next.GetHC(id));
         boundary->status = FresnelRefraction;
         deposit(true, 0., 1., false);
         Check(sampled->entries() == 0, "rejected photon counted");
@@ -153,13 +135,12 @@ int main() {
         bool sawZero = false;
         for (int i = 0; i < 128; ++i) {
             for (int type : {0, 1}) {
-                const double mean = type ? 0.153 : 9.5 * visible / MeV;
+                const double mean = type ? 0.50 : 20.0 * visible / MeV;
                 const int pe = std::poisson_distribution<int>(mean)(engine);
                 sawZero |= pe == 0;
                 totals[type] += pe;
                 deposit(type, 0., 1.);
                 const auto* hit = (*sampled)[type];
-                Check(hit->GetScintillationBinStructure().empty(), "raw energy in step mode");
                 const auto& bins = hit->GetPhotonBinStructure();
                 Check(bins.size() == (totals[type] ? 1u : 0u), "empty bin retained");
                 if (!bins.empty())

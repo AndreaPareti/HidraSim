@@ -35,9 +35,8 @@
 
 //Define constructor
 //
-DREMTubesEventAction::DREMTubesEventAction(G4bool stepSmearing)
+DREMTubesEventAction::DREMTubesEventAction()
     : G4UserEventAction(),
-    fStepSmearing(stepSmearing),
     EnergyScin(0.),
     EnergyCher(0.),
     NofCherDet(0),
@@ -119,7 +118,6 @@ void DREMTubesEventAction::BeginOfEventAction(const G4Event* event) {
     ScintillationProductionTimeBins.clear();
     ScintillationTimeBins.clear();
     ScintillationDistanceBins.clear();
-    ScintillationVisibleEnergies.clear();
     ScintillationPE.clear();
 
 
@@ -218,34 +216,23 @@ void DREMTubesEventAction::StoreCalorimeterHits(const G4Event* event)
     }
 
     for (const auto* hit : *hits->GetVector()) {
-        // The SD has already sampled each step in production mode.
-        if (hit->IsCherenkov()) {
-            for (const auto& [bins, count] : hit->GetPhotonBinStructure()) {
-                const auto& [production, arrival, distance] = bins;
+        for (const auto& [bins, count] : hit->GetPhotonBinStructure()) {
+            const auto& [production, arrival, distance] = bins;
+            if (hit->IsCherenkov()) {
                 CherenkovTowerIDs.push_back(hit->GetTowerID());
                 CherenkovFiberIDs.push_back(hit->GetFiberID());
                 CherenkovProductionTimeBins.push_back(production);
                 CherenkovTimeBins.push_back(arrival);
                 CherenkovDistanceBins.push_back(distance);
                 CherenkovPhotonCounts.push_back(count);
-            }
-            continue;
-        }
-
-        auto storeScintillation = [&](const auto& cells, auto& values) {
-            for (const auto& [bins, amount] : cells) {
-                const auto& [production, arrival, distance] = bins;
+            } else {
                 ScintillationTowerIDs.push_back(hit->GetTowerID());
                 ScintillationFiberIDs.push_back(hit->GetFiberID());
                 ScintillationProductionTimeBins.push_back(production);
                 ScintillationTimeBins.push_back(arrival);
                 ScintillationDistanceBins.push_back(distance);
-                values.push_back(amount);
+                ScintillationPE.push_back(count);
             }
-        };
-        if (fStepSmearing)
-            storeScintillation(hit->GetPhotonBinStructure(), ScintillationPE);
-        else
-            storeScintillation(hit->GetScintillationBinStructure(), ScintillationVisibleEnergies);
+        }
     }
 }

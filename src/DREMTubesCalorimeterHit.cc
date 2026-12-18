@@ -1,12 +1,11 @@
 //**************************************************
 // \file DREMTubesCalorimeterHit.cc
-// \brief Implementation of a raw dual-readout calorimeter hit
+// \brief Implementation of a binned dual-readout PE hit
 //**************************************************
 
 #include "DREMTubesCalorimeterHit.hh"
 #include "DREMTubesGeoPar.hh"
 
-#include "G4UnitsTable.hh"
 #include "G4ios.hh"
 
 namespace {
@@ -62,34 +61,12 @@ void DREMTubesCalorimeterHit::AddPhotonCount(
     fPhotonBinStructure[{productionTimeBin, timeBin, distanceBin}] += count;
 }
 
-void DREMTubesCalorimeterHit::AddScintillationEnergy(
-    G4double visibleEnergy,
-    G4double productionTime,
-    G4double driftTime,
-    G4double distanceToReadout)
-{
-    if (visibleEnergy <= 0.) {
-        return;
-    }
-
-    const G4int productionTimeBin = FindTimeBin(productionTime);
-    const G4int distanceBin = FindDistanceBin(distanceToReadout);
-
-    // Production time is the deposition time; emission delay is currently disabled.
-    const G4double arrivalTime = productionTime + driftTime;
-    const G4int arrivalTimeBin = FindTimeBin(arrivalTime);
-
-    fScintillationBinStructure[
-        {productionTimeBin, arrivalTimeBin, distanceBin}] += visibleEnergy;
-}
-
 void DREMTubesCalorimeterHit::Print()
 {
     G4cout << "DREMTubes calorimeter hit: tower " << fTowerID
            << ", fiber " << fFiberID
            << ", type " << (fIsCherenkov ? "Cherenkov" : "scintillation")
-           << ", deposited energy " << G4BestUnit(fEnergyDeposit, "Energy")
-           << ", accepted photons " << fPhotonCount
+           << ", generated PE " << fPhotonCount
            << G4endl;
 }
 

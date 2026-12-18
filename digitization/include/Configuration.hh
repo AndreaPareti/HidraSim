@@ -58,7 +58,7 @@ struct SensorPair {
 
 struct OutputSettings {
     bool keepSDInfo;
-    bool keepProcessed{true};
+    bool keepProcessed{false};
     bool debug;
     unsigned waveforms;
 };

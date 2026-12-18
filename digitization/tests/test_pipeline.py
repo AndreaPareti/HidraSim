@@ -22,6 +22,7 @@ class PipelineTests(unittest.TestCase):
         self.check("fixture", self.raw)
         self.metadata.write_text(json.dumps({
             "run_id": 0,
+            "readout": {"step_seed": 12345, "scin_pe_per_MeV": 20., "cher_pe_per_photon": .50},
             "geometry": dict(n_modules_x=2, n_modules_y=1, active_modules=2,
                              fibers_columns=2, fibers_rows=4, tube_radius_mm=1,
                              packing_factor=1.733, module_length_mm=2500,
@@ -46,6 +47,7 @@ class PipelineTests(unittest.TestCase):
         return result.stdout + result.stderr
 
     def test_modes(self):
+        self.config["output"]["keep_processed"] = True
         original = self.raw.read_bytes()
         self.call("run", "direct")
         reference = self.base / "direct/digi_raw Run0.root"
@@ -65,13 +67,16 @@ class PipelineTests(unittest.TestCase):
         self.call("validate", "unused", reference)
         self.assertEqual(original, self.raw.read_bytes())
 
-    def test_step_smearing(self):
-        self.check("fixture", self.raw, "step")
-        self.call("run", "wrong-metadata", success=False)
+    def test_generation_yields(self):
         metadata = json.loads(self.metadata.read_text())
-        metadata["readout"] = {"smearing": "step"}
-        metadata["signal_helper_defaults"].update(scin_pe_per_MeV=9.5, cher_pe_per_photon=0.153)
+        for readout in ({}, {"scin_pe_per_MeV": 20., "cher_pe_per_photon": 0.}):
+            self.metadata.write_text(json.dumps(dict(metadata, readout=readout)))
+            self.assertIn("readout.", self.call("run", "wrong-metadata", success=False))
         self.metadata.write_text(json.dumps(metadata))
+        for detector in ("sipm", "pmt"):
+            target = self.config["postprocess"][detector]
+            target["scintillation"]["pe_per_MeV"] = 20.
+            target["cherenkov"]["pe_per_photon"] = .50
         self.call("run", "step")
         final = self.base / "step/digi_raw Run0.root"
         self.check("step", final)
@@ -84,8 +89,8 @@ class PipelineTests(unittest.TestCase):
         replay = self.base / "replay/digi_raw Run0.root"
         self.call("digitize", "repeat", replay)
         self.check("compare", replay, self.base / "repeat/digi_digi_raw Run0.root")
-        self.config["postprocess"]["sipm"]["cherenkov"]["pe_per_photon"] = 0.1
-        self.assertIn("-smearing offline", self.call("run", "wrong-yield", success=False))
+        self.config["postprocess"]["sipm"]["cherenkov"]["pe_per_photon"] = 0.51
+        self.assertIn("exceeds generated yield", self.call("run", "wrong-yield", success=False))
 
     def test_effects_and_provenance(self):
         self.call("postprocess", "pe")
@@ -95,7 +100,7 @@ class PipelineTests(unittest.TestCase):
             sensor = self.config["sipm_simulation"][name]
             for effect in ("dark_counts", "cross_talk", "delayed_cross_talk", "after_pulsing"):
                 sensor[effect]["enabled"] = True
-        self.config["output"].update(debug=True, waveforms_per_type=1)
+        self.config["output"].update(keep_processed=False, debug=True, waveforms_per_type=1)
         self.call("digitize", "noise", pe)
         record = json.loads((self.base / "noise/processing/Run0/processing.json").read_text())
         self.assertEqual(record["configuration"], dict(self.config, postprocess=inherited))
@@ -103,7 +108,7 @@ class PipelineTests(unittest.TestCase):
         self.call("validate", "unused", self.base / "noise/digi_processed_Run0.root")
 
     def test_retention_and_limits(self):
-        self.config["output"]["keep_sd_info"] = True
+        self.config["output"].update(keep_processed=True, keep_sd_info=True)
         for n in (0, 2):
             self.call("run", str(n), extra=["--events", str(n)])
             self.check("inspect", self.base / str(n) / "digi_raw Run0.root", 1, n, self.metadata, 1)
@@ -120,7 +125,7 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(len(list((self.base / "batch").glob("*.root"))), 3)
 
     def test_invalid_inputs(self):
-        for failure in ("channel", "mismatch", "negative", "ambiguous"):
+        for failure in ("channel", "mismatch", "negative", "ambiguous", "raw-energy"):
             self.check("fixture", self.raw, failure)
             self.call("run", failure, success=False)
             self.assertFalse(list((self.base / failure).glob("*.root")))
@@ -128,6 +133,15 @@ class PipelineTests(unittest.TestCase):
         self.call("run", "old")
         self.metadata.unlink()
         self.call("run", "missing", success=False)
+
+    def test_response_limits(self):
+        target = self.config["postprocess"]["pmt"]["scintillation"]
+        for value in (-1., 20.1):
+            target["pe_per_MeV"] = value
+            self.call("postprocess", "bad-yield", success=False)
+        target["pe_per_MeV"] = 6.
+        target["attenuation_length_mm"] = 0.
+        self.call("postprocess", "bad-length", success=False)
 
     def test_invalid_settings(self):
         sensor = self.config["sipm_simulation"]["scintillation"]

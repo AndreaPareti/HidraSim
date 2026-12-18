@@ -46,12 +46,10 @@ python3 digitization/run_pipeline.py validate results/digi_DREMTubesout_Run0.roo
   ten events per file. The default processes every entry.
 * Add `--keep-intermediate` to `run` to save the PE file and digitize it in a second pass.
 * Use `--config study.json` to select an edited copy of the complete settings.
-* Keep the simulation's `.metadata.json` beside the raw ROOT file. The wrapper
-  falls back to embedded `parameters/SimulationMetadata`. For one older file
-  with SD hits, use `--metadata path/to/metadata.json` with its actual geometry.
-  [This TB26 example](examples/geometry.tb26.example.json) shows the required
-  geometry fields. Check them against the original simulation. Time and distance
-  bins come from the event branches.
+* Keep the simulation's `.metadata.json` beside its ROOT file. For a single
+  input you can also supply its matching metadata with `--metadata`. The
+  wrapper can read embedded `parameters/SimulationMetadata` when available.
+  Both generation yields and the original geometry are required.
 
 Outputs default to `analysis/`. Each input gets a `processing/Run0/` directory
 (or the corresponding run label) with stage logs and a `processing.json`
@@ -68,35 +66,56 @@ source. The wrapper validates each output before publishing it. Inputs stay inta
 | `sipm_simulation` | Sensor seed, waveform threshold in PE and separate sensor properties for each signal |
 | `output` | Retain SD hits, enable diagnostics and choose how many waveforms to save per signal per event |
 
-### From SD hits to PE
+### 1. Generate unattenuated PE in Geant4
 
-The pipeline checks the simulation branches against `readout.smearing` in
-the metadata. Both modes use the recorded production geometry and arrival
-times. Geant4 already applied Birks quenching.
+The sensitive detector applies Birks quenching and samples scintillation
+PE at 20 PE per visible MeV. Each trapped Cherenkov photon gives a Poisson
+draw with mean 0.50. The `readout` object records `step_seed`,
+`scin_pe_per_MeV` and `cher_pe_per_photon`. The legacy response has separate
+settings in `signal_helper_defaults`.
 
-- **Step mode** stores positive `DREMTScin.nDetectedPE` and
-  `DREMTCher.nDetectedPE` counts from individual Geant4 steps. Postprocessing
-  uses them directly. Keep the recorded yields (9.5 PE/MeV and 0.153 PE per
-  trapped photon) in both readout sections. Changing them requires raw hits.
-- **Offline mode** stores `DREMTScin.energy` and `DREMTCher.energy`.
-  [PostProcess.cc](src/PostProcess.cc) samples each occupied cell once with
-  the configured yield times visible MeV or trapped photons. Use Geant4
-  `-smearing offline` for yield scans, including `config_hidra.json`.
-  Older raw SD files continue to use this mode.
+Use simulation files from this branch. Older PE files lack explicit SD yields
+and older energy-deposit files require the original offline converter.
+
+### 2. Thin PE and apply attenuation
+
+Choose the target yields in `postprocess.pmt` and `postprocess.sipm`.
+Each has separate `scintillation` and `cherenkov` settings.
+
+| Configuration | PMT PE/MeV | SiPM PE/MeV | PMT PE/photon | SiPM PE/photon |
+| --- | ---: | ---: | ---: | ---: |
+| [config.json](config.json) | 9.5 | 9.5 | 0.153 | 0.153 |
+| [config_hidra.json](config_hidra.json) | 6.0 | 4.5 | 0.153 | 0.153 |
+
+For each occupied bin the postprocessor reads the unattenuated count
+`N` from `DREMTScin.nDetectedPE` or `DREMTCher.nDetectedPE` and uses the
+tower map to select the readout. It calculates
+
+```text
+thinning    = target yield / generated yield
+attenuation = exp(-distance_mm / attenuation_length_mm) if enabled, otherwise 1
+surviving   = Binomial(N, thinning × attenuation)
+```
+
+For example, a SiPM scintillation target of 4.5 retains 4.5/20 = 22.5%
+on average before attenuation. The target must lie between zero and the
+generated yield, inclusive. Use the same input ROOT file to scan settings.
+Scans share the original Geant4 fluctuations.
 
 Attenuation starts **off** in all four combinations. Set `attenuation_enabled`
-to `true` in each combination you want to attenuate. Each PE survives with
-probability `exp(-distance_mm / attenuation_length_mm)`. A binomial draw
-implements this before merging bins. Both readouts start with lengths of
-3670 mm for scintillation and 3809 mm for Cherenkov.
+to `true` independently for each. The supplied lengths are 3670 mm for
+scintillation and 3809 mm for Cherenkov. Distances use the bin centre,
+with underflow and overflow mapped to the nearest physical edge. One draw
+combines both probabilities before merging contributions from different
+distances. Zero and unit survival require no random draw.
 
 PMTs sum arrivals by tower. Their time is the first bin reaching
 `pmt_threshold_pe`. Quiet towers have zero counts and a NaN time.
 SiPMs retain the arrival bins of each active fibre. To change yields,
-attenuation or the PMT threshold, rerun from raw hits. The `digitize`
+attenuation or the PMT threshold, rerun postprocessing from the simulation PE. The `digitize`
 command reuses the saved PE and PMT response and inherits their settings.
 
-### From PE to SiPM signals
+### 3. Digitize the surviving PE
 
 [SiPMSimulation.cc](src/SiPMSimulation.cc) feeds the detected PE into SimSiPM
 with photon detection efficiency disabled. Each active fibre gets its own
@@ -121,13 +140,11 @@ dark counts, cross-talk, after-pulses, integral and peak. Set
 `postprocess` writes `processed_Run0.root` with the full PE tree.
 `run` and `digitize` write `digi_<input basename>.root`. All trees align by `EventID`.
 
-Step-mode final files default to `DREMTubesout` and `digitized`. The six PE
+Final files default to `DREMTubesout` and `digitized`. The six PE
 totals live in `digitized` in this layout (schema 6, `ProcessedTreeLayout=none`).
 For replay or top-ten arrival histograms, add `"keep_processed": true` inside
 `output` in your configuration. Alternatively, `run --keep-intermediate`
-saves a separate PE file for replay. Offline simulations and older files keep
-the processed tree by default. Set `"keep_processed": false` to omit it in
-their final files too.
+saves a separate PE file for replay.
 
 | Tree | Contents |
 | --- | --- |
@@ -137,7 +154,7 @@ their final files too.
 
 In the optional processed tree, for fibre index `i`, `nDetectedPE[i][j]` counts arrivals at `ToA[i][j]`.
 In a final file the matching `TowerID[i]`, `FiberID[i]`, `x[i]` and `y[i]`
-are in `digitized`. Enable `output.keep_sd_info` to retain the raw collections.
+are in `digitized`. Enable `output.keep_sd_info` to retain the unattenuated SD collections.
 A saved file that omitted them cannot restore them.
 
 The ROOT directory `parameters/` records `SimulationMetadata`,
@@ -164,7 +181,7 @@ also be digitized.
 
 ## Check against the Geant4 fast response
 
-For a dedicated comparison, use a raw simulation produced with `-smearing offline` and have ROOT available in the shell.
+Use a Geant4 file with both SD and legacy branches and have ROOT available in the shell.
 
 ```sh
 python3 digitization/cross_validate_attenuation.py build/DREMTubesout_Run0.root
@@ -175,3 +192,9 @@ The diagnostic reruns postprocessing with the simulation's recorded legacy
 yields and attenuation lengths. It leaves the production configuration intact.
 It writes a ROOT file, PDF, summary plot and processing record under
 `analysis/`. The comparison reports statistical agreement per module.
+
+For each module the expected processed count is the sum of `N × p` over SD
+bins, conditional on their stored counts. The reported `processed_binomial_pull`
+divides the observed minus expected total by the square root of the summed
+variance `N × p × (1 − p)`. The comparison with the independently sampled
+legacy readout uses paired shower differences.

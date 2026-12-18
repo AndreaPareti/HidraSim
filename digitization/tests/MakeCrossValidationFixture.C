@@ -11,29 +11,29 @@ void MakeCrossValidationFixture(const char* path,const char* mode="",int events=
     tree.Branch("EventID",&id);tree.Branch("CaloTimeStart",&ts);tree.Branch("CaloTimeBinWidth",&tw);
     tree.Branch("CaloTimeNBins",&nt);tree.Branch("CaloDistanceStart",&ds);
     tree.Branch("CaloDistanceBinWidth",&dw);tree.Branch("CaloDistanceNBins",&nd);
-    std::vector<int> tower,fibre,distance,arrival,production,photons;
-    std::vector<double> energy,vectorS,vectorC,pmtS,pmtC;
+    std::vector<int> tower,fibre,distance,arrival,production,scinPE,cherPE;
+    std::vector<double> vectorS,vectorC,pmtS,pmtC;
     for(auto* prefix:{"DREMTScin","DREMTCher"}) {
         std::string p=std::string(prefix)+".";
         tree.Branch((p+"TowerID").c_str(),&tower);tree.Branch((p+"CellID").c_str(),&fibre);
         tree.Branch((p+"DistanceBin").c_str(),&distance);tree.Branch((p+"ArrivalTimeBin").c_str(),&arrival);
         tree.Branch((p+"ProductionTimeBin").c_str(),&production);
     }
-    tree.Branch("DREMTScin.energy",&energy);tree.Branch("DREMTCher.energy",&photons);
+    tree.Branch("DREMTScin.nDetectedPE",&scinPE);tree.Branch("DREMTCher.nDetectedPE",&cherPE);
     tree.Branch("VectorSignals",&vectorS);tree.Branch("VectorSignalsCher",&vectorC);
     tree.Branch("VecSPMT",&pmtS);tree.Branch("VecCPMT",&pmtC);
     TRandom3 random(81273);
     for(int e=0;e<events;++e) {
         id=e%2 ? 1000-e : e; // Out-of-order IDs, deliberately not array indices.
         tower={2,0,1,2};fibre={0,1,0,1};distance={0,1,250,251};arrival={0,1001,500,700};production={0,1,400,600};
-        energy={10.*(1+e%5),20.*(1+e%3),30.,5.};photons={100,200*(1+e%3),400,50};
+        scinPE={200*(1+e%5),400*(1+e%3),600,100};cherPE={50,100*(1+e%3),200,25};
         vectorS.assign(8,0.);vectorC.assign(8,0.);pmtS.assign(3,0.);pmtC.assign(3,0.);
-        if(e==1) {tower.clear();fibre.clear();distance.clear();arrival.clear();production.clear();energy.clear();photons.clear();}
+        if(e==1) {tower.clear();fibre.clear();distance.clear();arrival.clear();production.clear();scinPE.clear();cherPE.clear();}
         for(std::size_t i=0;i<tower.size();++i) {
             const double d=distance[i]==0 ? 0. : distance[i]==251 ? 2500. : (distance[i]-.5)*10.;
             const double factor=std::string(mode)=="wrong-attenuation" ? 2. : 1.;
-            const double s=random.PoissonD(energy[i]*9.5*std::exp(-d/(1234.*factor)));
-            const double c=random.PoissonD(photons[i]*.153*std::exp(-d/(2345.*factor)));
+            const double s=random.PoissonD(scinPE[i]*9.5/20.*std::exp(-d/(1234.*factor)));
+            const double c=random.PoissonD(cherPE[i]*.153/.5*std::exp(-d/(2345.*factor)));
             // Metadata SiPM order is {2,0}; four fibres per module.
             if(tower[i]==1) {pmtS[1]+=s;pmtC[1]+=c;}
             else {const int index=(tower[i]==2 ? 0 : 4)+fibre[i];vectorS[index]+=s;vectorC[index]+=c;}

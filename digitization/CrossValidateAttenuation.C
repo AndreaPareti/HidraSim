@@ -61,9 +61,10 @@ struct Legacy {
 struct Boundary {
     std::array<Long64_t,4> cells{};
     std::array<double,4> pe{};
-    double edgeLow{}, edgeHigh{};
+    double edgeLow{}, edgeHigh{}, variance{};
     void Add(const Boundary& other) {
         for (int i=0;i<4;++i) {cells[i]+=other.cells[i];pe[i]+=other.pe[i];}
+        variance+=other.variance;
         edgeLow+=other.edgeLow;edgeHigh+=other.edgeHigh;
     }
     Json Report() const {
@@ -74,39 +75,41 @@ struct Boundary {
         return result;
     }
 };
-template<class T> struct Raw {
+struct StoredPE {
     Vector<int> towers, fibres, distances, times;
-    Vector<T> signals;
-    Raw(TTree& tree,const std::string& prefix): towers(tree,prefix+".TowerID"),fibres(tree,prefix+".CellID"),
-        distances(tree,prefix+".DistanceBin"),times(tree,prefix+".ArrivalTimeBin"),signals(tree,prefix+".energy") {}
+    Vector<int> signals;
+    StoredPE(TTree& tree,const std::string& prefix): towers(tree,prefix+".TowerID"),fibres(tree,prefix+".CellID"),
+        distances(tree,prefix+".DistanceBin"),times(tree,prefix+".ArrivalTimeBin"),signals(tree,prefix+".nDetectedPE") {}
     std::vector<double> Expected(const Geometry& geometry, double start, double width, int bins, int timeBins,
-                                 double yield, double length, std::vector<Boundary>& boundary) const {
+                                 double thinning, double length, std::vector<Boundary>& boundary) const {
         const auto& values=signals.Get();
         Require(towers.Get().size()==values.size() && fibres.Get().size()==values.size() &&
                 distances.Get().size()==values.size() && times.Get().size()==values.size(), "SD vector size mismatch");
         std::vector<double> expected(geometry.active,0.);
         for (std::size_t i=0;i<values.size();++i) {
             const int tower=towers.Get()[i], fibre=fibres.Get()[i], bin=distances.Get()[i], time=times.Get()[i];
-            const double value=values[i];
+            const int value=values[i];
             Require(tower>=0 && tower<geometry.active && fibre>=0 && fibre<geometry.columns*geometry.rows/2,
                     "invalid SD module/fibre identity");
-            Require(bin>=0 && bin<=bins+1 && time>=0 && time<=timeBins+1 && std::isfinite(value) && value>=0,
+            Require(bin>=0 && bin<=bins+1 && time>=0 && time<=timeBins+1 && value>0,
                     "invalid SD signal or bin index");
             // Independent calculation from the documented bin convention, with
             // physical range edges representing under/overflow cells.
             const double low=std::max(0.,start+(bin-1)*width), high=std::max(0.,start+bin*width);
             const double distance=bin==0 ? std::max(0.,start) : bin==bins+1 ? std::max(0.,start+bins*width) :
                                   std::max(0.,start+(bin-.5)*width);
-            const double mu=value*yield*std::exp(-distance/length);
+            const double survival=thinning*std::exp(-distance/length);
+            const double mu=value*survival;
             Require(std::isfinite(mu), "nonfinite SD expectation");
             expected[tower]+=mu;
             auto& counters=boundary[tower];
+            counters.variance+=mu*(1.-survival);
             const std::array<bool,4> flow{{bin==0,bin==bins+1,time==0,time==timeBins+1}};
             for(int j=0;j<4;++j) if(flow[j]) {++counters.cells[j];counters.pe[j]+=mu;}
             // This is a bin-centre sensitivity calculation, not a bound on the
             // difference between SD and legacy production-point conventions.
-            counters.edgeLow+=bin>0 && bin<=bins ? value*yield*std::exp(-high/length) : mu;
-            counters.edgeHigh+=bin>0 && bin<=bins ? value*yield*std::exp(-low/length) : mu;
+            counters.edgeLow+=bin>0 && bin<=bins ? value*thinning*std::exp(-high/length) : mu;
+            counters.edgeHigh+=bin>0 && bin<=bins ? value*thinning*std::exp(-low/length) : mu;
         }
         return expected;
     }
@@ -134,7 +137,7 @@ struct Processed {
             Require(sipmIDs.count(tower) && fibre>=0 && fibre<geometry.columns*geometry.rows/2 &&
                     identities.emplace(tower,fibre).second, "wrong/duplicate processed SiPM identity");
             for(double value:bins.Get()[i]) {
-                Require(std::isfinite(value) && value>=0 && std::floor(value)==value,"invalid processed PE count");
+                Require(value>0 && std::floor(value)==value,"invalid processed PE count");
                 modules[tower]+=value;sumSiPM+=value;
             }
         }
@@ -202,7 +205,9 @@ struct Samples {
                 {"processed_vs_legacy",Comparison(processed,legacy)},
                 {"expectation_vs_legacy",Comparison(expected,legacy)},
                 {"processed_vs_expectation",Comparison(processed,expected)},
-                {"processed_poisson_pull",Number(expectedTotal>0 ? (processedTotal-expectedTotal)/std::sqrt(expectedTotal) : Undefined())},
+                {"binomial_variance",boundary.variance},
+                {"processed_binomial_pull",Number(boundary.variance>0 ?
+                    (processedTotal-expectedTotal)/std::sqrt(boundary.variance) : Undefined())},
                 {"binning",boundary.Report()}};
     }
 };
@@ -303,9 +308,9 @@ void CheckCrossValidationInput(const char* path) {
                         "CaloDistanceStart","CaloDistanceBinWidth","CaloDistanceNBins","CaloTimeNBins"})
         Require(tree->GetBranch(name),std::string("missing required branch: ")+name);
     for(const auto* prefix:{"DREMTScin","DREMTCher"})
-        for(const auto* field:{"TowerID","CellID","DistanceBin","ArrivalTimeBin","energy"})
+        for(const auto* field:{"TowerID","CellID","DistanceBin","ArrivalTimeBin","nDetectedPE"})
             Require(tree->GetBranch((std::string(prefix)+"."+field).c_str()),
-                    "raw SD collections required; run Geant4 with -smearing offline");
+                    "comparison requires the unattenuated SD PE collections");
 }
 
 hidra::pipeline::Json CrossValidateAttenuation(const char* sourcePath,const char* processedPath,const char* recordPath,
@@ -350,7 +355,9 @@ hidra::pipeline::Json CrossValidateAttenuation(const char* sourcePath,const char
     Bind(*raw,"CaloDistanceStart",&distanceStart);Bind(*raw,"CaloDistanceBinWidth",&distanceWidth);
     Bind(*raw,"CaloDistanceNBins",&distanceBins);Bind(*raw,"CaloTimeNBins",&timeBins);
     Legacy legacy(*raw),copiedLegacy(*copied);
-    Raw<double> scin(*raw,"DREMTScin");Raw<int> cher(*raw,"DREMTCher");
+    StoredPE scin(*raw,"DREMTScin"), cher(*raw,"DREMTCher");
+    const double thinningS=kYieldS/GenerationYield(metadata,"scin_pe_per_MeV");
+    const double thinningC=kYieldC/GenerationYield(metadata,"cher_pe_per_photon");
     Processed processedS(*processed,"Scin"),processedC(*processed,"Cher");
     std::array<std::vector<Samples>,2> samples{{std::vector<Samples>(geometry.active+1),std::vector<Samples>(geometry.active+1)}};
     TFile output(rootPath,"RECREATE");Require(!output.IsZombie(),"cannot create comparison ROOT file");
@@ -380,8 +387,8 @@ hidra::pipeline::Json CrossValidateAttenuation(const char* sourcePath,const char
             Require(legacyValues[s]==copiedLegacy.Modules(s,geometry),"legacy module signals changed during postprocessing");
             processedValues[s]=s==0 ? processedS.Modules(geometry) : processedC.Modules(geometry);
             std::vector<Boundary> boundaries(geometry.active);
-            expectedValues[s]=s==0 ? scin.Expected(geometry,distanceStart,distanceWidth,distanceBins,timeBins,kYieldS,lengths[s],boundaries) :
-                                    cher.Expected(geometry,distanceStart,distanceWidth,distanceBins,timeBins,kYieldC,lengths[s],boundaries);
+            expectedValues[s]=s==0 ? scin.Expected(geometry,distanceStart,distanceWidth,distanceBins,timeBins,thinningS,lengths[s],boundaries) :
+                                    cher.Expected(geometry,distanceStart,distanceWidth,distanceBins,timeBins,thinningC,lengths[s],boundaries);
             for(int module=0;module<geometry.active;++module) {
                 samples[s][module].Add(legacyValues[s][module],processedValues[s][module],expectedValues[s][module]);
                 samples[s][module].boundary.Add(boundaries[module]);
@@ -398,12 +405,11 @@ hidra::pipeline::Json CrossValidateAttenuation(const char* sourcePath,const char
                  {"confidence_intervals","Pointwise normal 95% intervals; descriptive, not a simultaneous test or equivalence gate"},
                  {"notes",Json::array({
                      "Independent Poisson draws and thinning do not reproduce the same event-by-event random realization.",
-                     "The deterministic SD expectation excludes PE sampling variance; its response width can be narrower than either observed response.",
+                     "The expectation conditions on the stored Geant4 PE. The pull uses the summed binomial variance of the offline draws.",
                      "Scintillation SD distances use step midpoints; legacy attenuation uses pre-step positions.",
                      "Cherenkov SD distances use production vertices; legacy attenuation uses pre-step positions.",
                      "Distance cells use bin centres and boundary edges; regular_bin_edge_variation is a sensitivity estimate only.",
                      "All arrival bins, including underflow and overflow, contribute; exact times outside the range are not recoverable.",
-                     "Historical simulation metadata does not record SD acceptance switches; their values cannot be certified from today's source.",
                      "This comparison tests integrated module PE response for this sample, not all physics observables.",
                      "Empty modules and insufficient statistics do not establish agreement; pointwise CI flags are not multiplicity-corrected."
                  })}};

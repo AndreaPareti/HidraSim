@@ -78,7 +78,7 @@ void InspectPipeline(const char* path, bool sd, int count, const char* expectedM
     Require(original->GetEntries() == count && processed->GetEntries() == count &&
                 (!final || digi->GetEntries() == count),
             "entry count");
-    Require(bool(original->GetBranch("DREMTScin.energy")) == sd, "SD retention");
+    Require(bool(original->GetBranch("DREMTScin.nDetectedPE")) == sd, "SD retention");
     Require(std::string(original->GetLeaf("ExtraFloat")->GetTypeName()) == "Float_t", "float ROOT type");
     // Processing exposes detector counts; the final tree exposes per-channel response.
     for (auto* tree : {processed, digi}) {

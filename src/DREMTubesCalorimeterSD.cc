@@ -27,9 +27,8 @@
 
 DREMTubesCalorimeterSD::DREMTubesCalorimeterSD(
     const G4String& name,
-    const G4String& hitsCollectionName,
-    G4bool stepSmearing)
-    : G4VSensitiveDetector(name), fStepSmearing(stepSmearing)
+    const G4String& hitsCollectionName)
+    : G4VSensitiveDetector(name)
 {
     collectionName.insert(hitsCollectionName);
 }
@@ -41,14 +40,12 @@ void DREMTubesCalorimeterSD::Initialize(G4HCofThisEvent* hitCollection)
     fHitLookup.clear();
 
     // Independent of the transport and legacy RNG, including worker scheduling.
-    if (fStepSmearing) {
-        auto* manager = G4RunManager::GetRunManager();
-        const auto* run = manager ? manager->GetCurrentRun() : nullptr;
-        const auto* event = manager ? manager->GetCurrentEvent() : nullptr;
-        std::seed_seq seed{SmearingSeed, run ? unsigned(run->GetRunID()) : 0u,
-                          event ? unsigned(event->GetEventID()) : 0u};
-        fSmearingEngine.seed(seed);
-    }
+    auto* manager = G4RunManager::GetRunManager();
+    const auto* run = manager ? manager->GetCurrentRun() : nullptr;
+    const auto* event = manager ? manager->GetCurrentEvent() : nullptr;
+    std::seed_seq seed{SmearingSeed, run ? unsigned(run->GetRunID()) : 0u,
+                      event ? unsigned(event->GetEventID()) : 0u};
+    fSmearingEngine.seed(seed);
 
     if (fHitsCollectionID < 0) {
         const G4String fullCollectionName =
@@ -104,17 +101,13 @@ G4bool DREMTubesCalorimeterSD::ProcessHits(
         hit = found->second;
     }
 
-    if (energyDeposit > 0.) {
-        hit->AddEnergyDeposit(energyDeposit);
-        if (isScintillation && step->GetTrack()->GetDefinition()->GetPDGCharge() != 0.)
-            RecordScintillation(*hit, *step);
-    }
+    if (isScintillation && energyDeposit > 0. && step->GetTrack()->GetDefinition()->GetPDGCharge() != 0.)
+        RecordScintillation(*hit, *step);
 
     // The independent legacy readout runs next, even when this draw is zero.
     // Only the stepping action terminates fibre photons.
     if (trappedPhoton) {
-        const auto mean = DREMTubesSignalHelper::Instance()->GetCherPEPerPhoton();
-        const auto count = fStepSmearing ? std::poisson_distribution<int>(mean)(fSmearingEngine) : 1;
+        const int count = std::poisson_distribution<int>(CherPEPerPhoton)(fSmearingEngine);
         hit->AddPhotonCount(count, productionTime, driftTime, distanceToReadout);
     }
     return true;
@@ -143,13 +136,9 @@ void DREMTubesCalorimeterSD::RecordScintillation(
     // Optional emission delay for future studies (also update timing metadata).
     // production -= ScintillationNominalDecayTime * std::log(1. - G4UniformRand());
 
-    if (fStepSmearing) {
-        const auto mean = visible / MeV * signal->GetScinPEPerMeV();
-        const auto count = std::poisson_distribution<int>(mean)(fSmearingEngine);
-        hit.AddPhotonCount(count, production, drift, distance);
-    } else {
-        hit.AddScintillationEnergy(visible / MeV, production, drift, distance);
-    }
+    const double mean = visible / MeV * ScinPEPerMeV;
+    const int count = std::poisson_distribution<int>(mean)(fSmearingEngine);
+    hit.AddPhotonCount(count, production, drift, distance);
 }
 
 G4bool DREMTubesCalorimeterSD::GetCherenkovPhotonTiming(

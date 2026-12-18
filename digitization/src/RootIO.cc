@@ -44,6 +44,10 @@ Input::Input(TFile& file, bool saved) : simulation(file.Get<TTree>("DREMTubesout
     Bind(*simulation, "CaloDistanceBinWidth", &distance.width);
     Bind(*simulation, "CaloDistanceNBins", &distance.count);
     auto connect = [&](Cells& cells, const std::string& name) {
+        Require(simulation->GetBranch((name + ".nDetectedPE").c_str()) &&
+                    !simulation->GetBranch((name + ".energy").c_str()),
+                "expected unattenuated " + name + ".nDetectedPE from the thinning simulation");
+        BindVector(*simulation, name + ".nDetectedPE", cells.pe);
         BindVector(*simulation, name + ".TowerID", cells.tower);
         BindVector(*simulation, name + ".CellID", cells.fibre);
         BindVector(*simulation, name + ".ArrivalTimeBin", cells.arrival);
@@ -51,19 +55,6 @@ Input::Input(TFile& file, bool saved) : simulation(file.Get<TTree>("DREMTubesout
     };
     connect(scin, "DREMTScin");
     connect(cher, "DREMTCher");
-    stepSmeared = simulation->GetBranch("DREMTScin.nDetectedPE") != nullptr;
-    const bool rawScin = simulation->GetBranch("DREMTScin.energy");
-    const bool rawCher = simulation->GetBranch("DREMTCher.energy");
-    Require(stepSmeared == bool(simulation->GetBranch("DREMTCher.nDetectedPE")) &&
-                rawScin == rawCher && rawScin != stepSmeared,
-            "missing or mixed raw and step-smeared SD branches");
-    if (stepSmeared) {
-        BindVector(*simulation, "DREMTScin.nDetectedPE", scinPE);
-        BindVector(*simulation, "DREMTCher.nDetectedPE", photons);
-    } else {
-        BindVector(*simulation, "DREMTScin.energy", energy);
-        BindVector(*simulation, "DREMTCher.energy", photons);
-    }
 }
 
 Input::~Input() {
@@ -99,8 +90,8 @@ void Input::Read(Long64_t entry) {
 }
 
 RawEvent Input::Hits() const {
-    auto read = [](const Cells& cells, const auto& amount) {
-        const auto n = amount.size();
+    auto read = [](const Cells& cells) {
+        const auto n = cells.pe.size();
         Require(cells.tower.size() == n && cells.fibre.size() == n && cells.arrival.size() == n &&
                     cells.distance.size() == n,
                 "inconsistent SD collection sizes");
@@ -108,12 +99,11 @@ RawEvent Input::Hits() const {
         result.reserve(n);
         for (std::size_t i = 0; i < n; ++i) {
             result.push_back({cells.tower[i], cells.fibre[i], cells.arrival[i], cells.distance[i],
-                              static_cast<double>(amount[i])});
+                              cells.pe[i]});
         }
         return result;
     };
-    return {time, distance, stepSmeared ? read(scin, scinPE) : read(scin, energy),
-            read(cher, photons), stepSmeared};
+    return {time, distance, read(scin), read(cher)};
 }
 
 namespace {

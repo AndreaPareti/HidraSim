@@ -150,9 +150,8 @@ G4double DREMTubesDetectorConstruction::GetPackingFactor() const { return sq3; }
 
 //Constructor
 //
-DREMTubesDetectorConstruction::DREMTubesDetectorConstruction(G4bool stepSmearing)
+DREMTubesDetectorConstruction::DREMTubesDetectorConstruction()
     : G4VUserDetectorConstruction(),
-    fStepSmearing(stepSmearing),
     fCheckOverlaps(false),
 		//fLeakCntPV(nullptr),
     fLeakCntlPV(nullptr),
@@ -179,7 +178,7 @@ G4VPhysicalVolume* DREMTubesDetectorConstruction::Construct() {
 void DREMTubesDetectorConstruction::ConstructSDandField()
 {
     auto* calorimeterSD = new DREMTubesCalorimeterSD(
-        "/DREMTubes/CalorimeterSD", "CalorimeterHits", fStepSmearing);
+        "/DREMTubes/CalorimeterSD", "CalorimeterHits");
     G4SDManager::GetSDMpointer()->AddNewDetector(calorimeterSD);
 
     // Each fiber construction creates a distinct logical volume with one of

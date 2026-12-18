@@ -162,10 +162,9 @@ void hidra_run_metadata::Write(const G4Run& run)
         {"physics", GetPhysics(*physics)},
         {"signal_helper_defaults", GetSignalHelpers()},
         {"readout", {
-            {"smearing", detector->StepSmearing() ? "step" : "offline"},
-            {"step_seed", detector->StepSmearing() ? Json(DREMTubesCalorimeterSD::SmearingSeed) : Json(nullptr)},
-            {"sd_attenuation_applied", false},
-            {"legacy_attenuation_applied", true}
+            {"step_seed", DREMTubesCalorimeterSD::SmearingSeed},
+            {"scin_pe_per_MeV", DREMTubesCalorimeterSD::ScinPEPerMeV},
+            {"cher_pe_per_photon", DREMTubesCalorimeterSD::CherPEPerPhoton}
         }}
     };
 

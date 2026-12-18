@@ -304,28 +304,37 @@ void PostProcessTest() {
     event.cherenkov = event.scintillation;
     settings.pmtScin = {10, true, 2500};
     settings.sipmScin = {0, false, 3670};
-    settings.sipmCher = {1, true, 3809};
+    settings.sipmCher = {0.5, true, 3809};
     settings.pmtCher = {0, false, 3809};
-    PostProcessor processor(settings, geometry);
+    PostProcessor processor(settings, geometry, 20., 0.5);
     const auto pe = processor.Process(event);
     Check(pe.scintillation.sipm.counts.empty() && pe.cherenkov.pmtPE == 0,
-          "Independent PMT and SiPM conversion factors");
-    Near(pe.scintillation.pmtPE, 100000 * std::exp(-1.), 1500);
-    Near(pe.cherenkov.sipmPE, 10000, 700);
+          "independent PMT and SiPM zero yields");
+    Near(pe.scintillation.pmtPE, 5000 * std::exp(-1.), 200);
+    Near(pe.cherenkov.sipmPE, 10000);
     Near(pe.scintillation.pmt.times.at(0), 100.05);
     Near(pe.cherenkov.sipm.times.at(0).at(0), -0.05);
 
-    // In step mode only attenuation remains. Test the binomial draw before
-    // merging two distances at the same arrival time in one SiPM fibre.
-    event.stepSmeared = true;
+    // Two distances contribute to the same arrival time in one SiPM fibre.
     event.cherenkov.push_back({0, 0, 0, 251, 10000});
-    PostProcessor stepProcessor(settings, geometry);
-    const auto step = stepProcessor.Process(event);
-    Check(step.scintillation.sipmPE == 10000 && step.cherenkov.pmtPE == 10000,
-          "step PE must bypass Poisson conversion");
-    Near(step.scintillation.pmtPE, 10000 * std::exp(-1.), 400);
-    Near(step.cherenkov.sipmPE, 10000 * (1. + std::exp(-2500. / 3809.)), 400);
-    Check(step.cherenkov.sipm.counts.at(0).size() == 1, "arrival bins were not merged");
+    const auto merged = processor.Process(event);
+    Near(merged.cherenkov.sipmPE, 10000 * (1. + std::exp(-2500. / 3809.)), 400);
+    Check(merged.cherenkov.sipm.counts.at(0).size() == 1, "arrival bins were not merged");
+
+    // A fixed input has binomial fluctuations with mean Np and variance Np(1-p).
+    event.cherenkov.clear();
+    event.scintillation = {{1, 0, 1, 251, 100}};
+    double sum = 0., squares = 0.;
+    constexpr int trials = 10000;
+    for (int i = 0; i < trials; ++i) {
+        const double count = processor.Process(event).scintillation.pmtPE;
+        sum += count;
+        squares += count * count;
+    }
+    const double p = 0.5 * std::exp(-1.);
+    const double mean = sum / trials;
+    Near(mean, 100 * p, .25);
+    Near(squares / trials - mean * mean, 100 * p * (1 - p), 1.3);
 }
 void FeaturesTest() {
     const std::vector<float> pulses{0, 0, 1, 1, 0, 0, 2, 2, 0};
@@ -405,7 +414,10 @@ int main(int argc, char** argv) {
         TreeCyclesTest();
         Arguments options;
         options.mode = "digitize";
-        options.config = DIGITIZER_DEFAULT_CONFIG;
+        auto config = hidra::pipeline::ReadJson(DIGITIZER_DEFAULT_CONFIG);
+        config["output"]["keep_processed"] = true;
+        options.config = (directory / "replay.json").string();
+        std::ofstream(options.config) << config;
         options.input = (directory / "input.root").string();
         options.output = (directory / "standard.root").string();
         Fixture(options.input);
@@ -424,7 +436,6 @@ int main(int argc, char** argv) {
                       "redigitized compact response unchanged");
         options.input = fullInput;
         options.output = (directory / "debug.root").string();
-        auto config = hidra::pipeline::ReadJson(options.config);
         config["output"]["debug"] = true;
         config["output"]["waveforms_per_type"] = 1;
         options.config = (directory / "debug.json").string();

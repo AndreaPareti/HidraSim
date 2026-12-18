@@ -21,6 +21,17 @@
 
 namespace hidra::pipeline {
 using Json = nlohmann::json;
+// Only the sensitive detector defines the unattenuated PE population.
+inline double GenerationYield(const Json& metadata, const std::string& key) {
+    const std::string error = "expected a positive readout." + key + " from the thinning simulation";
+    Require(metadata.contains("readout"), error);
+    const auto& readout = metadata.at("readout");
+    Require(readout.contains(key) && readout.at(key).is_number(), error);
+    const double value = readout.at(key);
+    Require(std::isfinite(value) && value > 0., error);
+    return value;
+}
+
 inline constexpr int kPipelineSchemaVersion = 5;
 inline constexpr int kDigitizedOnlyVersion = 6;
 inline const std::set<std::string>& CompactProcessedBranches() {

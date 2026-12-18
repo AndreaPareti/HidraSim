@@ -15,7 +15,6 @@ struct Input {
 
     TTree* simulation;
     int eventID{};
-    bool stepSmeared{};
     Binning time, distance;
     ProcessedEvent processed;
 
@@ -27,11 +26,9 @@ struct Input {
     TTree *bins{}, *channels{};
     int binsID{}, channelsID{};
     struct Cells {
-        std::vector<int> tower, fibre, arrival, distance;
+        std::vector<int> tower, fibre, arrival, distance, pe;
     };
     Cells scin, cher;
-    std::vector<int> photons, scinPE;
-    std::vector<double> energy;
 };
 
 struct Output {

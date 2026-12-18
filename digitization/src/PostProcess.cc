@@ -1,7 +1,8 @@
 #include "PostProcess.hh"
-#include <map>
+#include <algorithm>
+#include <cmath>
 #include <limits>
-#include <numeric>
+#include <map>
 
 namespace hidra::digitizer {
 using pipeline::Require;
@@ -19,21 +20,15 @@ double Distance(int bin, const Binning& distance) {
     return std::max(0., distance.start + position * distance.width);
 }
 
-int SamplePE(TRandom3& random, double amount, const Response& response) {
-    const double mean = amount * response.yield;
-    if (mean == 0)
+int SurvivingPE(TRandom3& random, int pe, double distance, const Response& response, double generated) {
+    // Independent yield selection and light losses combine in one binomial draw.
+    const double thinning = response.yield / generated;
+    const double attenuation = response.attenuate ? std::exp(-distance / response.length_mm) : 1.;
+    const double survival = thinning * attenuation;
+    if (survival == 0.)
         return 0;
-    Require(mean <= std::numeric_limits<int>::max(), "photoelectron mean out of range");
-    const double sampled = random.PoissonD(mean);
-    Require(sampled <= std::numeric_limits<int>::max(), "photoelectron draw out of range");
-    return static_cast<int>(sampled);
-}
-
-int Attenuate(TRandom3& random, int pe, double distance, const Response& response) {
-    if (!response.attenuate)
+    if (survival == 1.)
         return pe;
-
-    const double survival = std::exp(-distance / response.length_mm);
     return random.Binomial(pe, survival);
 }
 
@@ -43,6 +38,16 @@ void CheckBinning(const Binning& bins) {
             "invalid SD binning");
 }
 } // namespace
+
+PostProcessor::PostProcessor(const PostSettings& settings, const pipeline::Geometry& geometry,
+                             double generatedScin, double generatedCher)
+    : settings(settings), geometry(geometry), generatedScin(generatedScin), generatedCher(generatedCher),
+      random(settings.seed) {
+    Require(settings.pmtScin.yield <= generatedScin && settings.sipmScin.yield <= generatedScin,
+            "scintillation target exceeds generated yield of " + std::to_string(generatedScin) + " PE/MeV");
+    Require(settings.pmtCher.yield <= generatedCher && settings.sipmCher.yield <= generatedCher,
+            "Cherenkov target exceeds generated yield of " + std::to_string(generatedCher) + " PE/photon");
+}
 
 ProcessedEvent PostProcessor::Process(const RawEvent& event) {
     CheckBinning(event.time);
@@ -57,6 +62,7 @@ Signal PostProcessor::ProcessSignal(const std::vector<Cell>& cells, const RawEve
     Signal result;
     std::vector<TimeBins> towers(geometry.active);
     std::map<std::pair<int, int>, TimeBins> fibres;
+    const double generated = cher ? generatedCher : generatedScin;
     const auto& pmtResponse = cher ? settings.pmtCher : settings.pmtScin;
     const auto& sipmResponse = cher ? settings.sipmCher : settings.sipmScin;
 
@@ -67,20 +73,14 @@ Signal PostProcessor::ProcessSignal(const std::vector<Cell>& cells, const RawEve
         Require(cell.arrivalBin >= 0 && cell.arrivalBin <= event.time.count + 1 && cell.distanceBin >= 0 &&
                     cell.distanceBin <= event.distance.count + 1,
                 "invalid SD bin");
-        Require(std::isfinite(cell.amount) && cell.amount >= 0, "invalid SD signal");
+        Require(cell.pe > 0, "expected positive SD PE count");
 
         // The SD already applied Birks quenching and propagation time.
-        // Apply attenuation before merging contributions from different distances.
+        // Thin and attenuate before merging contributions from different distances.
         const bool sipm = geometry.IsSiPM(cell.tower);
         const double distance = Distance(cell.distanceBin, event.distance);
         const auto& response = sipm ? sipmResponse : pmtResponse;
-        if (event.stepSmeared)
-            Require(cell.amount > 0 && cell.amount <= std::numeric_limits<int>::max() &&
-                        std::floor(cell.amount) == cell.amount,
-                    "invalid step PE count");
-        const int count = event.stepSmeared ? static_cast<int>(cell.amount)
-                                            : SamplePE(random, cell.amount, response);
-        const int pe = Attenuate(random, count, distance, response);
+        const int pe = SurvivingPE(random, cell.pe, distance, response, generated);
         if (!pe)
             continue;
         if (sipm) {
