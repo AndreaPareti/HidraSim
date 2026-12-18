@@ -198,3 +198,5 @@ bins, conditional on their stored counts. The reported `processed_binomial_pull`
 divides the observed minus expected total by the square root of the summed
 variance `N × p × (1 − p)`. The comparison with the independently sampled
 legacy readout uses paired shower differences.
+
+See the [10 GeV validation results](THINNING_VALIDATION.md) for the comparison with direct sampling and offline conversion.
