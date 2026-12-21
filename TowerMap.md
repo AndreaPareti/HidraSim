@@ -98,4 +98,10 @@ colored and/or labeled by any column:
 ```
 python analysis/plot_towers.py towers.csv --color readout --label tower_id
 python analysis/plot_towers.py towers.csv --color output_index_base --cmap plasma -o towers.png
+python analysis/plot_towers.py towers.csv --color readout --label tower_id --beam-view -o towers_beam.png
 ```
+
+By default the x axis is the Geant4 x with +x to the right, i.e. the calorimeter seen
+from behind (the beam goes along +z in a right-handed frame). `--beam-view` inverts the
+x axis so the calorimeter is seen from the incoming beam, as in the test-beam layout
+(+x to the left; the axis values are still Geant4 coordinates).
