@@ -140,6 +140,10 @@ def main():
                 ha="right", va="bottom", fontsize=8, color="0.4")
     else:
         ax.set_xlabel("x [mm]")
+        ax.text(0.0, 1.01, "beam right", transform=ax.transAxes,
+                ha="left", va="bottom", fontsize=8, color="0.4")
+        ax.text(1.0, 1.01, "beam left", transform=ax.transAxes,
+                ha="right", va="bottom", fontsize=8, color="0.4")
     title = "Calorimeter towers"
     if args.beam_view:
         title += " seen from the beam"
