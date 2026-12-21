@@ -14,6 +14,7 @@
 //
 //#include "g4root.hh"
 #include "G4AnalysisManager.hh"
+#include "G4Exception.hh"
 #include "G4Run.hh"
 #include "G4RunManager.hh"
 #include "G4UnitsTable.hh"
@@ -127,7 +128,10 @@ void DREMTubesRunAction::BeginOfRunAction( const G4Run* Run )  {
     auto analysisManager = G4AnalysisManager::Instance();
     std::string runnumber = std::to_string( Run->GetRunID() );
     G4String outputfile = "DREMTubesout_Run"+runnumber+".root";
-    analysisManager->OpenFile( outputfile );
+    if (!analysisManager->OpenFile(outputfile)) {
+        G4Exception("DREMTubesRunAction::BeginOfRunAction", "HidraROOT001",
+                    FatalException, ("Cannot open ROOT output " + outputfile).c_str());
+    }
 
 }
 
@@ -135,8 +139,12 @@ void DREMTubesRunAction::EndOfRunAction( const G4Run* ) {
 
     auto analysisManager = G4AnalysisManager::Instance();
 
-    analysisManager->Write();
-    analysisManager->CloseFile();
+    const auto written = analysisManager->Write();
+    const auto closed = analysisManager->CloseFile();
+    if (!written || !closed) {
+        G4Exception("DREMTubesRunAction::EndOfRunAction", "HidraROOT002",
+                    FatalException, written ? "Cannot close ROOT output" : "Cannot write ROOT output");
+    }
 
 }
 
