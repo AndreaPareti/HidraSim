@@ -261,8 +261,8 @@ void HidraAna(double energy, const string intup, unsigned int EventDisplayEvery 
   double cerphe_raw = 0;
 // Loop on events 
   for( unsigned int i=0; i<simtree->GetEntries(); i++){
-    double ecalo=energy-lenergy/1000;
     simtree->GetEntry(i);
+    double ecalo=energy-lenergy/1000;
     const bool writeEventDisplay = (EventDisplayEvery > 0) && (((i + 1) % EventDisplayEvery) == 0);
     TH2F* eventDisplaySci = nullptr;
     TH2F* eventDisplayCer = nullptr;
