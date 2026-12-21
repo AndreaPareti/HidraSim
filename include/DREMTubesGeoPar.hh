@@ -130,7 +130,10 @@ const G4int modflag[100]={-1, -1, 0, -1, -1,
                             -1, -1, 79, -1, -1};  
 const G4int NoModulesSiPM=10;
 //const G4int SiPMMod[10]={27,32,37,42,47,52,53, 48, 43, 38};
-const G4int SiPMMod[10]={27,32,37,42,47,52, 26, 31, 36, 41};
+// Second SiPM column (modules 408-411) is to the RIGHT of column 3xx as seen from the beam.
+// The beam goes along +z and the frame is right-handed, so seen from the beam +x points left:
+// the second column is at Geant4 x=-128 mm (copies 28,33,38,43), not +128 mm (26,31,36,41).
+const G4int SiPMMod[10]={27,32,37,42,47,52, 28, 33, 38, 43};
 const G4int NofFiberscolumn = 64;
 const G4int NofFibersrow = 16;
 const G4int NoModulesActive=80;

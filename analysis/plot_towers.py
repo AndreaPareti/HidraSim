@@ -8,11 +8,18 @@ centred at its (x, y) position with size (module_dx, module_dy); axes in mm.
 Optionally color and/or write a label inside each module by giving the name of a
 CSV column.
 
+By default the plot uses the Geant4 frame as is (+x to the right), which is the
+calorimeter seen from behind (from downstream): the beam goes along +z and the
+frame is right-handed. With ``--beam-view`` the x axis is inverted, so the
+calorimeter is seen from the incoming beam, as in the test-beam layout: +x points
+to the left and the x values on the axis are still Geant4 coordinates.
+
 Examples
 --------
     python analysis/plot_towers.py towers.csv --label tower_id
     python analysis/plot_towers.py towers.csv --color readout --label tower_id
     python analysis/plot_towers.py towers.csv --color output_index_base --cmap plasma -o towers.png
+    python analysis/plot_towers.py towers.csv --color readout --label tower_id --beam-view
 """
 import argparse
 
@@ -89,6 +96,9 @@ def main():
     p.add_argument("--fontsize", type=float, default=6.0, help="label font size")
     p.add_argument("--figsize", type=float, nargs=2, default=(8.0, 10.0),
                    metavar=("W", "H"), help="figure size in inches")
+    p.add_argument("--beam-view", action="store_true",
+                   help="invert the x axis: calorimeter seen from the incoming beam "
+                        "(test-beam view, +x to the left)")
     p.add_argument("-o", "--output", help="save figure to this file instead of showing")
     args = p.parse_args()
 
@@ -119,9 +129,24 @@ def main():
     ax.set_ylim((df.y - df.module_dy / 2).min() - 0.2 * ypad,
                 (df.y + df.module_dy / 2).max() + 0.2 * ypad)
     ax.set_aspect("equal")
-    ax.set_xlabel("x [mm]")
     ax.set_ylabel("y [mm]")
+    if args.beam_view:
+        # Beam along +z, right-handed frame: seen from the beam +x points left.
+        ax.invert_xaxis()
+        ax.set_xlabel("x [mm] (Geant4, axis inverted: +x to the left)")
+        ax.text(0.0, 1.01, "beam left", transform=ax.transAxes,
+                ha="left", va="bottom", fontsize=8, color="0.4")
+        ax.text(1.0, 1.01, "beam right", transform=ax.transAxes,
+                ha="right", va="bottom", fontsize=8, color="0.4")
+    else:
+        ax.set_xlabel("x [mm]")
+        ax.text(0.0, 1.01, "beam right", transform=ax.transAxes,
+                ha="left", va="bottom", fontsize=8, color="0.4")
+        ax.text(1.0, 1.01, "beam left", transform=ax.transAxes,
+                ha="right", va="bottom", fontsize=8, color="0.4")
     title = "Calorimeter towers"
+    if args.beam_view:
+        title += " seen from the beam"
     if args.color:
         title += f" — colored by {args.color}"
     ax.set_title(title)

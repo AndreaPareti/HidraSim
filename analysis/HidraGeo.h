@@ -79,7 +79,8 @@ const int modflag[100]={-1, -1, 0, -1, -1,
                             -1, 76, 77, 78, -1,
                             -1, -1, 79, -1, -1};  
 const int NoModulesSiPM=10;
-const int SiPMMod[10]={27,32,37,42,47,52, 26, 31, 36, 41};
+// Second SiPM column (408-411) at Geant4 x=-128 mm: right of 3xx as seen from the beam
+const int SiPMMod[10]={27,32,37,42,47,52, 28, 33, 38, 43};
 const int NofFiberscolumn = 64;
 const int NofFibersrow = 16;
 const int NofSiPMTowersX = 2;
