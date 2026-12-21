@@ -113,7 +113,7 @@ void DREMTubesEventAction::BeginOfEventAction(const G4Event*) {
 
 }
 
-void DREMTubesEventAction::EndOfEventAction(const G4Event* ) {
+void DREMTubesEventAction::EndOfEventAction(const G4Event* event) {
 
     G4AnalysisManager* analysisManager = G4AnalysisManager::Instance();
 
@@ -158,6 +158,14 @@ void DREMTubesEventAction::EndOfEventAction(const G4Event* ) {
     analysisManager->FillNtupleDColumn(ColumnId("NofPMTCherDet"), NofCherDet);
     analysisManager->FillNtupleDColumn(ColumnId("NofSiPMScinDet"), NofPheSciSiPM);
     analysisManager->FillNtupleDColumn(ColumnId("NofSiPMCherDet"), NofPheCerSiPM);
+    if (fSavePrimaryDirection) {
+        const auto* vertex = event->GetPrimaryVertex();
+        const auto* primary = vertex ? vertex->GetPrimary() : nullptr;
+        const auto direction = primary ? primary->GetMomentumDirection() : G4ThreeVector();
+        analysisManager->FillNtupleDColumn(ColumnId("PrimaryDirX"), direction.x());
+        analysisManager->FillNtupleDColumn(ColumnId("PrimaryDirY"), direction.y());
+        analysisManager->FillNtupleDColumn(ColumnId("PrimaryDirZ"), direction.z());
+    }
     analysisManager->AddNtupleRow();
     //Vector entries in ntuple are automatically filled
 

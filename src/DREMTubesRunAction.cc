@@ -25,9 +25,10 @@
 
 //Define constructor
 //
-DREMTubesRunAction::DREMTubesRunAction( DREMTubesEventAction* eventAction )
+DREMTubesRunAction::DREMTubesRunAction( DREMTubesEventAction* eventAction, const G4bool& savePrimaryDirection )
     : G4UserRunAction(),
-      fEventAction( eventAction ){
+      fEventAction( eventAction ),
+      fSavePrimaryDirection( savePrimaryDirection ){
 
     //print event number per each event (default, can be overwritten with macro)
     //
@@ -100,7 +101,6 @@ DREMTubesRunAction::DREMTubesRunAction( DREMTubesEventAction* eventAction )
     addV("VecSPMT", fEventAction->GetVecSPMT());
     addV("VecCPMT", fEventAction->GetVecCPMT());
     addV("VecLeakCounter", fEventAction->GetVecLeakCounter());
-    analysisManager->FinishNtuple();
 
 }
 
@@ -125,6 +125,17 @@ void DREMTubesRunAction::BeginOfRunAction( const G4Run* Run )  {
     //Open output file, one per Run
     //
     auto analysisManager = G4AnalysisManager::Instance();
+    // Finalize the schema after the macro has set the output options.
+    if (!fNtupleFinished) {
+        fEventAction->SetSavePrimaryDirection(fSavePrimaryDirection);
+        if (fSavePrimaryDirection) {
+            for (const char* name : {"PrimaryDirX", "PrimaryDirY", "PrimaryDirZ"}) {
+                fEventAction->SetColumnId(name, analysisManager->CreateNtupleDColumn(name));
+            }
+        }
+        analysisManager->FinishNtuple();
+        fNtupleFinished = true;
+    }
     std::string runnumber = std::to_string( Run->GetRunID() );
     G4String outputfile = "DREMTubesout_Run"+runnumber+".root";
     analysisManager->OpenFile( outputfile );

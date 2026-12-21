@@ -29,7 +29,7 @@ class DREMTubesActionInitialization : public G4VUserActionInitialization {
     public:
         //Constructor
         //
-        DREMTubesActionInitialization(DREMTubesDetectorConstruction*, const G4bool FullOptic );
+        DREMTubesActionInitialization(DREMTubesDetectorConstruction*, const G4bool FullOptic, const G4bool& savePrimaryDirection );
         virtual ~DREMTubesActionInitialization();
 
         virtual void BuildForMaster() const;
@@ -38,6 +38,7 @@ class DREMTubesActionInitialization : public G4VUserActionInitialization {
     private:
 
         G4bool fFullOptic;
+        const G4bool& fSavePrimaryDirection;
 
 	DREMTubesDetectorConstruction* fDetConstruction;
 

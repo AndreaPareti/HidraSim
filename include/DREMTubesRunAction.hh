@@ -23,7 +23,7 @@ class DREMTubesRunAction : public G4UserRunAction {
     public:
         //Constructor
         //
-        DREMTubesRunAction( DREMTubesEventAction* eventAction );
+        DREMTubesRunAction( DREMTubesEventAction* eventAction, const G4bool& savePrimaryDirection );
         //De-constructor
         //
         virtual ~DREMTubesRunAction();
@@ -35,6 +35,8 @@ class DREMTubesRunAction : public G4UserRunAction {
 
     private:
         DREMTubesEventAction* fEventAction;
+        const G4bool& fSavePrimaryDirection;
+        G4bool fNtupleFinished = false;
 
 };
 
