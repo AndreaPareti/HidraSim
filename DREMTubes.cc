@@ -116,9 +116,10 @@ int main(int argc, char** argv) {
 
     // Process macro or start UI session
     //
+    int exitCode = 0;
     if ( macro.size() ) { //macro card mode
         G4String command = "/control/execute ";
-        UImanager->ApplyCommand(command+macro);
+        exitCode = UImanager->ApplyCommand(command+macro) != 0 ? 1 : 0;
     }
     else  { //start UI session  
     //UImanager->ApplyCommand("/control/execute DREMTubes_init_vis.mac");
@@ -139,6 +140,7 @@ int main(int argc, char** argv) {
     delete visManager;
     delete runManager;
 
+    return exitCode;
 }
 
 //**************************************************
