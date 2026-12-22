@@ -17,11 +17,12 @@ jobs:
     env:
       GEANT4_IMAGE: jeffersonlab/geant4:g4v11.3.2-ubuntu24@sha256:58270ec2c99351cdc83d6773894cf3e9bd061b6bdb045786531fa76117c12aef
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out repository
+        uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      - name: Build DREMTubes
+      - name: Build DREMTubes (Geant4 11.3.2)
         shell: bash
         run: |
           mkdir -p "$RUNNER_TEMP/hidra"
@@ -33,7 +34,7 @@ jobs:
               cmake --build /ci/build --parallel 2
             '
 
-      - name: Simulate two events
+      - name: Run 2-event smoke simulation
         if: github.event_name == 'workflow_dispatch'
         shell: bash
         run: |
