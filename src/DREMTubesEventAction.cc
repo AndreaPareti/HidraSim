@@ -161,7 +161,8 @@ void DREMTubesEventAction::EndOfEventAction(const G4Event* event) {
     if (fSavePrimaryDirection) {
         const auto* vertex = event->GetPrimaryVertex();
         const auto* primary = vertex ? vertex->GetPrimary() : nullptr;
-        const auto direction = primary ? primary->GetMomentumDirection() : G4ThreeVector();
+        const auto direction = primary && primary->GetTotalMomentum() > 0.
+            ? primary->GetMomentumDirection() : G4ThreeVector();
         analysisManager->FillNtupleDColumn(ColumnId("PrimaryDirX"), direction.x());
         analysisManager->FillNtupleDColumn(ColumnId("PrimaryDirY"), direction.y());
         analysisManager->FillNtupleDColumn(ColumnId("PrimaryDirZ"), direction.z());
