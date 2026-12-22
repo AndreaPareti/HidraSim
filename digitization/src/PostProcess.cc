@@ -1,3 +1,7 @@
+// Convert unattenuated Geant4 counts into photoelectrons (PE) at the sensors.
+// Apply the target yield and distance losses in one binomial draw per occupied bin.
+// Return arrival bins per SiPM fibre and a PE total and threshold time per PMT tower.
+
 #include "PostProcess.hh"
 #include <algorithm>
 #include <cmath>
@@ -25,6 +29,7 @@ int SurvivingPE(TRandom3& random, int pe, double distance, const Response& respo
     const double thinning = response.yield / generated;
     const double attenuation = response.attenuate ? std::exp(-distance / response.length_mm) : 1.;
     const double survival = thinning * attenuation;
+    // Certain outcomes need no random draw, so they leave the random stream unchanged.
     if (survival == 0.)
         return 0;
     if (survival == 1.)
@@ -43,6 +48,7 @@ PostProcessor::PostProcessor(const PostSettings& settings, const pipeline::Geome
                              double generatedScin, double generatedCher)
     : settings(settings), geometry(geometry), generatedScin(generatedScin), generatedCher(generatedCher),
       random(settings.seed) {
+    // Thinning can discard stored PE but cannot generate additional ones.
     Require(settings.pmtScin.yield <= generatedScin && settings.sipmScin.yield <= generatedScin,
             "scintillation target exceeds generated yield of " + std::to_string(generatedScin) + " PE/MeV");
     Require(settings.pmtCher.yield <= generatedCher && settings.sipmCher.yield <= generatedCher,
@@ -62,6 +68,7 @@ Signal PostProcessor::ProcessSignal(const std::vector<Cell>& cells, const RawEve
     Signal result;
     std::vector<TimeBins> towers(geometry.active);
     std::map<std::pair<int, int>, TimeBins> fibres;
+    // Both readouts start from the same yield for a given fibre type.
     const double generated = cher ? generatedCher : generatedScin;
     const auto& pmtResponse = cher ? settings.pmtCher : settings.pmtScin;
     const auto& sipmResponse = cher ? settings.sipmCher : settings.sipmScin;
@@ -83,6 +90,7 @@ Signal PostProcessor::ProcessSignal(const std::vector<Cell>& cells, const RawEve
         const int pe = SurvivingPE(random, cell.pe, distance, response, generated);
         if (!pe)
             continue;
+        // Keep individual SiPM fibres and sum PMT fibres by tower at each arrival time.
         if (sipm) {
             fibres[{cell.tower, cell.fibre}][cell.arrivalBin] += pe;
             result.sipmPE += pe;
@@ -101,6 +109,7 @@ Signal PostProcessor::ProcessSignal(const std::vector<Cell>& cells, const RawEve
         sipm.fibres.push_back(fibre);
         sipm.x.push_back(x);
         sipm.y.push_back(y);
+        // Each fibre has parallel lists of occupied arrival times and their PE counts.
         sipm.counts.emplace_back();
         sipm.times.emplace_back();
         for (const auto& [bin, pe] : bins) {

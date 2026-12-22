@@ -1,3 +1,6 @@
+// Pass the selected stage, file paths and event limit to the pipeline.
+// Process writes the requested ROOT output or validates an existing file.
+
 #pragma once
 #include <RtypesCore.h>
 #include <string>

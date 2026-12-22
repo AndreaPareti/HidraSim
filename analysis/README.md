@@ -3,6 +3,64 @@
 This directory contains the shared geometry header and the standard ROOT macro
 used to analyze HidraSim simulation ntuples.
 
+## Check the sensitive detector against SteppingAction
+
+`PostProcess.C` reconstructs photoelectrons (PE) from the sparse calorimeter
+sensitive detector (SD) bins before sensor digitization. It runs with ROOT
+(C++17) and the `nlohmann/json.hpp` header. It needs no Geant4 build, SimSiPM
+or digitization sources.
+
+Run from the repository root with the simulation ROOT file and its matching
+`DREMTubesout_Run0.metadata.json` sidecar in the same directory.
+
+```bash
+root -l -b -q 'analysis/PostProcess.C("DREMTubesout_Run0.root")'
+root -l -b -q 'analysis/PostProcess.C("DREMTubesout_Run0.root", "check.root", 392117)'
+```
+
+The optional arguments are the output path and a nonzero random seed. The
+defaults are `processed_Run0.root` in the working directory and `12345`.
+Choose a new output name for each run. Existing files are protected.
+
+The macro reads the time and distance axes from each event and the geometry,
+generated yields (`readout`) and SteppingAction response (`signal_helper_defaults`)
+from the sidecar. For each occupied bin it draws the surviving count from a
+binomial distribution with probability
+`(target yield / generated yield) * exp(-distance / attenuation length)`.
+Attenuation is enabled for both readouts. Distance uses bin centres and clamps
+flow bins to the edges. Arrival times include the centres of the two flow bins.
+The random stream follows input entry order, scintillation before Cherenkov,
+then stored cell order within each signal.
+
+| Output | Contents |
+|---|---|
+| `processed` | EventID, six PE totals, active SiPM fibre IDs and coordinates in mm, sparse counts and arrival times in ns, and PMT tower counts and first arrival times at 1 PE. Quiet PMTs have zero PE and NaN time. |
+| `comparison` | EventID and paired `Step` and `SD` values for `SiPMScin`, `PMTScin`, `TotalScin`, `SiPMCher`, `PMTCher` and `TotalCher`. The reference sums the original SiPM and PMT vectors from the same entry. |
+| `plots/` | For each signal, an overlay canvas, both PE histograms, a correlation histogram and the SD minus SteppingAction residuals. |
+| `parameters/` | Simulation metadata and effective postprocessing settings as JSON in the titles of two `TNamed` objects. |
+
+### Interpreting the comparison
+
+The two readouts sample PE independently for the same shower. Compare their
+distributions and paired mean differences. Individual events will fluctuate.
+The summary prints the mean and RMS of each distribution, the mean difference
+in PE, its standard error (sample standard deviation of the paired differences
+divided by the square root of the event count), and the percentage shift
+relative to the SteppingAction mean. Undefined values are shown as NaN.
+
+For example, the nominal TB2026 pilot used 10, 20, 40 and 80 GeV electrons
+and positive pions, with 320, 320, 1,000 and 320 events per particle. With
+seeds 392117–392120 for electrons and 392217–392220 for pions in energy order,
+the total scintillation and Cherenkov mean shifts were all below 0.28% in
+magnitude. For 40 GeV electrons the total scintillation shift was +0.205%
+(paired bootstrap 95% interval +0.074% to +0.339%). Two component means also
+had intervals excluding zero, SiPM scintillation at 40 GeV for electrons
+(+0.206%) and PMT scintillation at 80 GeV for pions (+0.249%). All 48
+intervals for shifts in relative resolution (standard deviation divided by
+mean) included zero. These pointwise intervals come from the separate pilot
+analysis using 3,000 paired bootstrap replicas. The macro itself reports
+standard errors.
+
 ## Standard Simulation Analysis
 
 `HidraAna.C` is the general analysis macro for HidraSim simulation ntuples.

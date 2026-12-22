@@ -1,5 +1,7 @@
-// Cross-check the production postprocessor against independently aggregated SD
-// expectations and legacy PE vectors. Loaded directly by the Python launcher.
+// Compare legacy signals and processed PE for the same events and modules.
+// Compute expected counts independently from the stored Geant4 bins.
+// Write ROOT histograms and plots and return numerical results to the Python driver.
+
 #include "include/PipelineSupport.hh"
 #include <TCanvas.h>
 #include <TGraphErrors.h>
@@ -103,6 +105,7 @@ struct StoredPE {
             Require(std::isfinite(mu), "nonfinite SD expectation");
             expected[tower]+=mu;
             auto& counters=boundary[tower];
+            // For a fixed stored count N, the surviving count has variance N p (1 - p).
             counters.variance+=mu*(1.-survival);
             const std::array<bool,4> flow{{bin==0,bin==bins+1,time==0,time==timeBins+1}};
             for(int j=0;j<4;++j) if(flow[j]) {++counters.cells[j];counters.pe[j]+=mu;}
@@ -356,6 +359,7 @@ hidra::pipeline::Json CrossValidateAttenuation(const char* sourcePath,const char
     Bind(*raw,"CaloDistanceNBins",&distanceBins);Bind(*raw,"CaloTimeNBins",&timeBins);
     Legacy legacy(*raw),copiedLegacy(*copied);
     StoredPE scin(*raw,"DREMTScin"), cher(*raw,"DREMTCher");
+    // Match the legacy light yield before comparing responses at the legacy attenuation lengths.
     const double thinningS=kYieldS/GenerationYield(metadata,"scin_pe_per_MeV");
     const double thinningC=kYieldC/GenerationYield(metadata,"cher_pe_per_photon");
     Processed processedS(*processed,"Scin"),processedC(*processed,"Cher");

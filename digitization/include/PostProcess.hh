@@ -1,3 +1,6 @@
+// Combine the recorded generation yields with the requested detector response.
+// Process turns one event of unattenuated PE into SiPM and PMT inputs.
+
 #pragma once
 #include "Configuration.hh"
 #include "Event.hh"

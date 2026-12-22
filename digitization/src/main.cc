@@ -1,3 +1,6 @@
+// Parse one command, an input ROOT path and the requested processing options.
+// Run the selected stage and return a nonzero exit code if it fails.
+
 #include "Pipeline.hh"
 #include "Geometry.hh"
 #include <iostream>

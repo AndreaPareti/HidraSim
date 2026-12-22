@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Compare SD postprocessing with legacy attenuated module signals.
 
+For each input, match the legacy settings and compare signals tower by tower.
+The ROOT macro produces plots and a numerical report for the processing record.
+
 Usage: python3 digitization/cross_validate_attenuation.py INPUT.root [INPUT2.root ...]
 
 Requires Python 3.9+, ROOT and the compiled digitization program.
@@ -172,6 +175,7 @@ def run_input(source, config, args):
             execute('postprocess', [str(pipeline.find_executable()), 'postprocess', str(source),
                     '--config', str(temp / 'study.json'), '--metadata', str(temp / 'metadata.json'),
                     '--events', str(args.events), '--output', str(processed)])
+            # Keep the intermediate PE file for diagnosis until the comparison succeeds.
             processed.replace(paths['processed'])
             execution['cleanup'] = dict(status='pending', path=str(paths['processed']))
             save()

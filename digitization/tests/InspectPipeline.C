@@ -1,4 +1,6 @@
-// Check original event branches, PE totals, and detector signal output schemas.
+// Read a pipeline test file and its expected metadata and event count.
+// Fail if the saved branches, channel sums or event order differ from the fixture.
+
 #include "../include/PipelineSupport.hh"
 #include <TLeaf.h>
 #include <TKey.h>

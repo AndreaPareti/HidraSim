@@ -1,4 +1,6 @@
-// Small deterministic-schema fixture: unordered event IDs and one empty event.
+// Write a small Geant4-like ROOT tree with unordered event IDs and an empty event.
+// The failure argument can introduce malformed branches or values for rejection tests.
+
 #include <TFile.h>
 #include <TTree.h>
 #include <vector>

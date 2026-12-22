@@ -1,4 +1,6 @@
-"""Integration tests for the Python entry point and the real C++ stages."""
+"""Run the Python launcher and compiled stages on small ROOT fixtures.
+Check saved PE, replay, configuration errors and protection of existing outputs.
+"""
 import json
 from pathlib import Path
 import subprocess

@@ -1,3 +1,6 @@
+// Define the settings shared by the JSON reader and the detector stages.
+// Postprocessing selects the target yields. Sensor settings control the waveform.
+
 #pragma once
 #include "SiPMProperties.h"
 #include <nlohmann/json.hpp>

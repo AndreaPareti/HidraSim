@@ -1,4 +1,6 @@
-"""Attenuation closure tests; require ROOT and a built digitizer."""
+"""Test the attenuation comparison with synthetic ROOT files and known yields.
+Check the numerical report, plots and handling of mismatched detector data.
+"""
 import json
 import math
 from pathlib import Path

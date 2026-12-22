@@ -1,3 +1,7 @@
+// Measure charge and timing from sampled SiPM waveforms.
+// Normalize the full integral to the area of one photoelectron and use the first
+// threshold crossing and its falling edge to measure pulse timing.
+
 #include "Waveform.hh"
 #include "SiPMSensor.h"
 #include <algorithm>

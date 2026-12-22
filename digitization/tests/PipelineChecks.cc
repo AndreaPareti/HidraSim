@@ -1,4 +1,6 @@
-// Exercise the wrapper with real ROOT files without requiring PyROOT.
+// Run the ROOT operations used by the Python integration tests.
+// Create a fixture, inspect a pipeline output or compare two files by command name.
+
 #include "MakePipelineFixture.C"
 #include "InspectPipeline.C"
 #include "../../tests/CompareReadout.C"

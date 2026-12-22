@@ -1,3 +1,6 @@
+// Exercise thinning, waveform measurements and replay with controlled inputs.
+// Read back the generated ROOT files and check signal values and error handling.
+
 #include "PostProcess.hh"
 #include "Pipeline.hh"
 #include "Configuration.hh"

@@ -1,5 +1,7 @@
-// Independent legacy PE draws, a deliberately non-sorted SiPM map, empty
-// events, and distance/arrival underflow and overflow cells.
+// Write synthetic SD counts and independent legacy signals to a ROOT file.
+// Include empty events, a nonsequential tower map and times outside the window
+// to test the attenuation comparison and its diagnostics.
+
 #include "../include/PipelineSupport.hh"
 #include <TRandom3.h>
 #include <fstream>

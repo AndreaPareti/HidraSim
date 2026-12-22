@@ -1,3 +1,7 @@
+// Run the requested stages for one ROOT file, one event at a time.
+// Start from Geant4 counts or replay saved photoelectrons (PE) for digitization.
+// Write the requested trees and settings, then validate the finished file.
+
 #include "Pipeline.hh"
 #include "RootIO.hh"
 #include "PostProcess.hh"
@@ -31,6 +35,7 @@ void Process(const Arguments& args) {
     Require(!args.output.empty() && !args.config.empty(), "--config and --output are required");
     CheckPaths(args.input, args.output);
     auto config = ReadConfiguration(args.config, args.mode);
+    // The digitize command starts from saved PE and skips thinning entirely.
     const bool saved = args.mode == "digitize";
     const bool final = args.mode != "postprocess";
     Input input(source, saved);
@@ -54,11 +59,13 @@ void Process(const Arguments& args) {
     } else {
         metadata =
             args.metadata.empty() ? Stored(source, "parameters/SimulationMetadata") : ReadJson(args.metadata);
+        // The simulation records the starting yields. The JSON configuration sets the targets.
         const double scin = GenerationYield(metadata, "scin_pe_per_MeV");
         const double cher = GenerationYield(metadata, "cher_pe_per_photon");
         geometry = Geometry::Load(metadata);
         post.emplace(config.post, *geometry, scin, cher);
     }
+    // Standalone postprocessing always saves the PE bins needed for replay.
     if (!final)
         config.output.keepProcessed = true;
     config.effective["output"]["keep_processed"] = config.output.keepProcessed;
@@ -76,6 +83,7 @@ void Process(const Arguments& args) {
                     output.processed = post->Process(input.Hits());
                 else
                     output.processed = input.processed;
+                // Only the SiPM channels need waveform simulation. The PMT response is already complete.
                 if (sensors)
                     output.digitized = sensors->Process(output.processed, entry, input.time);
                 output.WriteEvent();
@@ -90,6 +98,7 @@ void Process(const Arguments& args) {
     }
     destination.Close();
     Require(!destination.TestBit(TFile::kWriteError), "ROOT file write failed");
+    // Reopen the finished file to check the data that downstream analysis will read.
     ValidatePipeline(args.output.c_str(), final ? "digitized" : "processed", args.events,
                      config.output.keepSDInfo, args.input.c_str(), saved);
     // The launcher stores this exact snapshot alongside its execution record.

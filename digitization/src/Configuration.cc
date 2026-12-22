@@ -1,3 +1,7 @@
+// Read the JSON sections used by the requested stage and check their values.
+// Build the response settings and SimSiPM properties, including the isolated
+// single-photoelectron reference used to calibrate charge.
+
 #include "Configuration.hh"
 #include <cmath>
 #include <fstream>
@@ -168,6 +172,7 @@ Configuration ReadConfiguration(const std::string& path, const std::string& mode
     if (!input)
         throw std::runtime_error("cannot open configuration " + path);
     Configuration config;
+    // Track keys per JSON object so PMTs and SiPMs can use the same setting names.
     std::vector<std::set<std::string>> keys;
     config.effective = Json::parse(input, [&](int, Json::parse_event_t event, Json& value) {
         if (event == Json::parse_event_t::object_start)
@@ -179,6 +184,7 @@ Configuration ReadConfiguration(const std::string& path, const std::string& mode
         return true;
     });
     Section root{config.effective, "config"};
+    // Read only the stages requested. Replay inherits the original PE settings from ROOT.
     if (mode != "digitize") {
         auto post = root.Group("postprocess");
         config.post.seed = post.Integer<unsigned>("seed");
@@ -224,6 +230,7 @@ Configuration ReadConfiguration(const std::string& path, const std::string& mode
 
 sipm::SiPMProperties MakeProperties(const SensorSettings& settings) {
     sipm::SiPMProperties result;
+    // The input already counts detected PE. Applying detection efficiency again would lose light.
     result.setPdeType(sipm::SiPMProperties::PdeType::kNoPde);
     result.setDcrOff();
     result.setXtOff();

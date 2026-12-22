@@ -1,6 +1,8 @@
+// Share the ROOT layout and metadata rules across processing and validation.
+// These helpers read generation yields, select retained branches and locate saved PE.
+
 #ifndef HIDRA_PIPELINE_SUPPORT_HH
 #define HIDRA_PIPELINE_SUPPORT_HH
-// Shared offline contracts: ROOT retention and geometry.
 #include "Geometry.hh"
 #include <TFile.h>
 #include <TTree.h>

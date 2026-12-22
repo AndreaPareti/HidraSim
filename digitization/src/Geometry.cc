@@ -1,3 +1,6 @@
+// Use the recorded module map to identify SiPM towers.
+// Convert a tower ID, fibre ID and light type into the sensor position in mm.
+
 #include "Geometry.hh"
 
 namespace hidra::pipeline {

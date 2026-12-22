@@ -1,3 +1,7 @@
+// Read Geant4 hit bins or saved photoelectrons from ROOT trees.
+// Copy the selected simulation branches and write aligned detector data per event.
+// Store the geometry and response settings alongside the output trees.
+
 #include <TKey.h>
 #include <TClass.h>
 #include "RootIO.hh"
@@ -30,6 +34,7 @@ Input::Input(TFile& file, bool saved) : simulation(file.Get<TTree>("DREMTubesout
         bins = file.Get<TTree>("processed");
         Require(bins && bins->GetEntries() == simulation->GetEntries(),
                 "missing or misaligned processed tree (use the simulation input or enable output.keep_processed)");
+        // Compact files keep channel coordinates and PMT data in the digitized tree.
         channels = &ProcessedChannelTree(file, *bins);
         channels->SetBranchStatus("*", false);
         Bind(*bins, "EventID", &binsID);
@@ -90,6 +95,7 @@ void Input::Read(Long64_t entry) {
 }
 
 RawEvent Input::Hits() const {
+    // The same index in each ROOT vector describes one occupied detector bin.
     auto read = [](const Cells& cells) {
         const auto n = cells.pe.size();
         Require(cells.tower.size() == n && cells.fibre.size() == n && cells.arrival.size() == n &&
@@ -157,6 +163,7 @@ void BookWaveforms(TTree& t, const std::string& prefix, OutputChannels& out, con
 
 Output::Output(TFile& file, Input& input, const Configuration& config, bool final) : file(file) {
     file.cd();
+    // Clone only the selected branch definitions. WriteEvent fills them from the current input entry.
     SelectEventBranches(*input.simulation, config.output.keepSDInfo);
     simulation.reset(input.simulation->CloneTree(0));
     Require(bool(simulation), "cannot copy simulation schema");
@@ -205,6 +212,7 @@ void Output::Finish(const Configuration& config, const Json& metadata, SiPMSimul
     if (sensors)
         sensors->WriteMetadata(*parameters);
     parameters->cd();
+    // Keep the generation yields and the requested response separately for reproducibility.
     TNamed("SimulationMetadata", metadata.dump().c_str()).Write();
     TNamed("PipelineConfiguration", config.effective.dump().c_str()).Write();
     TNamed("PostProcessConfiguration", config.effective.at("postprocess").dump().c_str()).Write();

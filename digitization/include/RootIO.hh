@@ -1,3 +1,6 @@
+// Connect ROOT branches to the event data used by the pipeline.
+// Input reads one entry at a time. Output writes the selected trees and metadata.
+
 #pragma once
 #include "Configuration.hh"
 #include "Event.hh"

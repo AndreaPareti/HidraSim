@@ -1,3 +1,6 @@
+// Define the measurements extracted from a sampled pulse and their units.
+// The helpers also provide the single-PE calibration and a repeatable channel seed.
+
 #pragma once
 #include "Configuration.hh"
 #include <cstdint>

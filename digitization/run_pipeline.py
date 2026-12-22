@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 """Run the HiDRa detector response on one or more ROOT files.
 
+Pass each input file and its JSON settings to the compiled digitizer.
+Publish validated ROOT outputs and record each job in processing.json.
+
 run          unattenuated SD PE -> thinning and attenuation -> sensor response
 postprocess  unattenuated SD PE -> saved surviving photoelectrons
 digitize     saved photoelectrons -> sensor response
@@ -162,6 +165,7 @@ def output_paths(source, args, metadata):
             continue
         break
 
+    # Hold the lock until this job has written its outputs and processing record.
     descriptor = os.open(directory, os.O_RDONLY)
     try:
         fcntl.flock(descriptor, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -198,6 +202,7 @@ def run_stage(mode, source, destination, metadata, args, log):
             stderr=subprocess.STDOUT, text=True
         ) as process:
             for line in process.stdout:
+                # The C++ stage reports its effective settings separately from the progress log.
                 if line.startswith("HIDRA_RECORD "):
                     snapshot = json.loads(line.split(" ", 1)[1])
                 else:
@@ -220,6 +225,7 @@ def process_input(source, args):
                          outputs=[], status="running")
         snapshot = {}
         try:
+            # A separate PE file lets later sensor runs reuse the same random draws.
             if "postprocess" in files:
                 snapshot = run_stage("postprocess", source, files["postprocess"], metadata,
                                      args, record.parent / "postprocess.log")
@@ -227,6 +233,7 @@ def process_input(source, args):
                 source = files["postprocess"]
                 metadata = None
             if "digitize" in files:
+                # By default, run both stages in one event loop to avoid an intermediate ROOT file.
                 mode = "digitize" if args.command == "digitize" or args.keep_intermediate else "run"
                 snapshot = run_stage(mode, source, files["digitize"], metadata, args,
                                      record.parent / f"{mode}.log")

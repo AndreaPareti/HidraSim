@@ -1,3 +1,6 @@
+// Define the two sensor models and the per-channel results of digitization.
+// Each model takes time-binned PE from its fibres and returns pulse measurements.
+
 #pragma once
 #include "Configuration.hh"
 #include "Event.hh"

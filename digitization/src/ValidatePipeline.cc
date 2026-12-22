@@ -1,5 +1,7 @@
-// Validate entry alignment, channel shapes, retained event schema, and PE conservation.
-// Called by the executable before a temporary output becomes a final file.
+// Read back a processed or digitized ROOT file and check event alignment,
+// channel identities and PE totals. When replaying saved PE, compare the inputs
+// with the source file. A mismatch stops the pipeline before publication.
+
 #include "PipelineSupport.hh"
 #include "RootIO.hh"
 #include <set>
@@ -152,6 +154,7 @@ struct ReadoutCheck {
         }
         if (digi)
             Require(digi->SetBranchAddress("EventID", &digitizedID) >= 0, "missing digitized EventID");
+        // Indices 0 and 1 are SiPM fibres. Indices 2 and 3 are PMT towers.
         const std::array<std::string, 4> names{{"ScinSiPM", "CherSiPM", "ScinPMT", "CherPMT"}};
         for (int c = 0; c < 4; ++c) {
             if (processed && (c < 2 || !compact))
@@ -200,6 +203,7 @@ struct ReadoutCheck {
                     Require(ids.towers->size() == std::size_t(geometry->active) - geometry->sipm.size(),
                             "missing PMT towers");
             }
+            // Use per-fibre totals when the final file omits the individual arrival bins.
             if (c < 2 && !processed) {
                 sums[c] = std::accumulate(ids.totalPE->begin(), ids.totalPE->end(), Long64_t{0});
             } else if (c < 2) {
@@ -221,6 +225,7 @@ struct ReadoutCheck {
                             "PMT values changed");
             }
         }
+        // Rebuild each event total from its channels to catch missing or duplicated PE.
         Require(totals == std::array<Long64_t, 6>{{sums[0], sums[1], sums[2], sums[3], sums[0] + sums[2],
                                                    sums[1] + sums[3]}},
                 "processed event totals disagree with channel sums");

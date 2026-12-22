@@ -1,3 +1,6 @@
+// Load detector dimensions and the tower map from simulation metadata.
+// Check module IDs and build the lookup used to locate each fibre on the sensor plane.
+
 #pragma once
 #include <algorithm>
 #include <cmath>

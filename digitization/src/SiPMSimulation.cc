@@ -1,3 +1,7 @@
+// Simulate one waveform per active fibre from its PE counts and arrival times.
+// Each fibre has its own random stream and a fresh sensor state.
+// Return input PE, charge, arrival time and time over threshold for each channel.
+
 #include "SiPMSimulation.hh"
 #include "Waveform.hh"
 #include "Geometry.hh"
@@ -20,18 +24,22 @@ void Sensor::Process(const FibreData& in, OutputChannels& out, const Configurati
                      bool cher, double start) {
     const auto& options = config.output;
     const double threshold = config.sensors.waveformThreshold_PE;
-    const auto size = in.towers.size();
-    Require(in.fibres.size() == size && in.x.size() == size && in.y.size() == size &&
-                in.counts.size() == size && in.times.size() == size,
+    const auto nFibres = in.fibres.size();
+    Require(in.towers.size() == nFibres && in.x.size() == nFibres && in.y.size() == nFibres &&
+                in.counts.size() == nFibres && in.times.size() == nFibres,
             "mismatched SiPM collection lengths");
-    // Process active input fibres independently; Scin and Cher use separate sensor settings.
-    for (std::size_t i = 0; i < in.towers.size(); ++i) {
+
+    // Each index identifies one active fibre. Several fibres can share a tower ID.
+    for (std::size_t i = 0; i < nFibres; ++i) {
+        const auto towerID = in.towers[i];
+        const auto fibreID = in.fibres[i];
+        const auto& counts = in.counts[i];
+        const auto& times = in.times[i];
+        Require(counts.size() == times.size(), "mismatched PE and arrival time bins");
+
+        // Expand each time bin into one arrival per detected PE in this fibre.
         Long64_t total = 0, lost = 0;
         std::vector<double> arrivals;
-        // Expand sparse time bins into one arrival time per already-detected PE.
-        const auto& counts = in.counts.at(i);
-        const auto& times = in.times.at(i);
-        Require(counts.size() == times.size(), "mismatched PE and arrival time bins");
         for (std::size_t j = 0; j < counts.size(); ++j) {
             const double n = counts[j];
             Require(std::isfinite(n) && n >= 0. && std::floor(n) == n &&
@@ -53,7 +61,7 @@ void Sensor::Process(const FibreData& in, OutputChannels& out, const Configurati
         std::sort(arrivals.begin(), arrivals.end()); // Feed the sensor in chronological order.
         sensor.resetState();                         // Clear cell recovery/history from the preceding fibre.
         // The entry, signal type and channel IDs select a reproducible per-fibre random stream.
-        sensor.rng().seed(ChannelSeed(config.sensors.seed, entry, cher, in.towers.at(i), in.fibres.at(i)));
+        sensor.rng().seed(ChannelSeed(config.sensors.seed, entry, cher, towerID, fibreID));
         // PDE is disabled: upstream processing already converted the signal to detected PE.
         sensor.addPhotons(arrivals);
         sensor.runEvent(); // Simulate avalanches, saturation/recovery and enabled sensor effects.
@@ -81,8 +89,9 @@ void Sensor::Process(const FibreData& in, OutputChannels& out, const Configurati
             inputVsCharge.Fill(total, f.charge_PE);
             chargeRatio.Fill(f.charge_PE / total);
             if (out.waveTowers.size() < options.waveforms) {
-                out.waveTowers.push_back(in.towers.at(i));
-                out.waveFibres.push_back(in.fibres.at(i));
+                out.waveTowers.push_back(towerID);
+                out.waveFibres.push_back(fibreID);
+                // Offsets mark the boundaries between fibre waveforms in the shared sample array.
                 out.samples.insert(out.samples.end(), signal.waveform().begin(), signal.waveform().end());
                 out.offsets.push_back(out.samples.size());
             }
@@ -109,6 +118,7 @@ DigitizedEvent SiPMSimulation::Process(const ProcessedEvent& event, Long64_t ent
     result.start = time.start - 0.5 * time.width; // Include underflow bin centre.
     scin.Process(event.scintillation.sipm, result.scin, config, entry, false, result.start);
     cher.Process(event.cherenkov.sipm, result.cher, config, entry, true, result.start);
+    // Keep the input PE count and the reconstructed charge separate for calibration.
     result.scinPE = event.scintillation.sipmPE;
     result.cherPE = event.cherenkov.sipmPE;
     result.scinCharge = std::accumulate(result.scin.charge.begin(), result.scin.charge.end(), 0.);

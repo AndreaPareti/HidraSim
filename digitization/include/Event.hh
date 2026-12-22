@@ -1,3 +1,6 @@
+// Describe one event as it moves from Geant4 bins to surviving PE.
+// SiPM data retain each fibre's arrival bins. PMT data hold tower totals and times.
+
 #pragma once
 #include <RtypesCore.h>
 #include <vector>
