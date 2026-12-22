@@ -1,0 +1,56 @@
+name: Geant4 CI
+
+on:
+  workflow_dispatch:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      GEANT4_IMAGE: jeffersonlab/geant4:g4v11.3.2-ubuntu24@sha256:58270ec2c99351cdc83d6773894cf3e9bd061b6bdb045786531fa76117c12aef
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build DREMTubes (Geant4 11.3.2)
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/hidra"
+          docker run --rm --network none \
+            --mount "type=bind,source=$GITHUB_WORKSPACE,target=/src,readonly" \
+            --mount "type=bind,source=$RUNNER_TEMP/hidra,target=/ci" \
+            "$GEANT4_IMAGE" bash -elc '
+              cmake -S /src -B /ci/build -DWITH_GEANT4_UIVIS=OFF -DCMAKE_PREFIX_PATH="$(geant4-config --prefix)"
+              cmake --build /ci/build --parallel 2
+            '
+
+      - name: Run 2-event smoke simulation
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        run: |
+          docker run --rm --network none \
+            --mount "type=bind,source=$RUNNER_TEMP/hidra,target=/ci,readonly" \
+            "$GEANT4_IMAGE" bash -elc '
+              cd "$(mktemp -d)"
+              cat > smoke.mac <<EOF_MACRO
+          /run/initialize
+          /gps/particle e-
+          /gps/energy 1 GeV
+          /gps/direction 0 0 1
+          /gps/position 0 0 -350 cm
+          /random/setSeeds 12345 67890
+          /run/beamOn 2
+          EOF_MACRO
+              /ci/build/DREMTubes -t 2 -m smoke.mac
+              test -s DREMTubesout_Run0.root
+            '
