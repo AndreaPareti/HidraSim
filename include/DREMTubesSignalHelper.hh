@@ -20,8 +20,6 @@ class DREMTubesSignalHelper {
 
     private:
 
-        static DREMTubesSignalHelper* instance;
-
 		const G4double fk_B = 0.126; //Birks constant
 		const G4double fSAttenuationLength = 367.0*CLHEP::cm; // from TB24 data
 		const G4double fCAttenuationLength = 380.9*CLHEP::cm; // from TB24 data

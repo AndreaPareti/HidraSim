@@ -16,8 +16,6 @@
 #include "G4Tubs.hh"
 #include "G4NavigationHistory.hh"
 
-DREMTubesSignalHelper* DREMTubesSignalHelper::instance = 0;
-
 //Define (private) constructor (singleton)
 //
 DREMTubesSignalHelper::DREMTubesSignalHelper(){}
@@ -25,10 +23,9 @@ DREMTubesSignalHelper::DREMTubesSignalHelper(){}
 //Define Instance() method
 //
 DREMTubesSignalHelper* DREMTubesSignalHelper::Instance(){
-    if (instance==0){
-        instance = new DREMTubesSignalHelper;
-    }
-    return DREMTubesSignalHelper::instance;
+    // C++11 guarantees thread-safe initialization of function-local statics.
+    static DREMTubesSignalHelper instance;
+    return &instance;
 }
 
 //Define ApplyBirks() method
