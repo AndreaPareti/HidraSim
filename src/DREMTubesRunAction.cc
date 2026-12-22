@@ -14,6 +14,7 @@
 //
 //#include "g4root.hh"
 #include "G4AnalysisManager.hh"
+#include "G4Exception.hh"
 #include "G4Run.hh"
 #include "G4RunManager.hh"
 #include "G4UnitsTable.hh"
@@ -129,6 +130,10 @@ void DREMTubesRunAction::BeginOfRunAction( const G4Run* Run )  {
     if (!fNtupleFinished) {
         fEventAction->SetSavePrimaryDirection(fSavePrimaryDirection);
         if (fSavePrimaryDirection) {
+            if (analysisManager->IsOpenFile()) {
+                G4Exception("DREMTubesRunAction::BeginOfRunAction", "HidraOutput", FatalException,
+                            "Remove /analysis/openFile from the macro and let the run action open the ROOT file when saving the primary direction.");
+            }
             for (const char* name : {"PrimaryDirX", "PrimaryDirY", "PrimaryDirZ"}) {
                 fEventAction->SetColumnId(name, analysisManager->CreateNtupleDColumn(fNtupleId, name));
             }
