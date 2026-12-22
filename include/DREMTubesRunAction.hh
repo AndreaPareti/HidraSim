@@ -23,7 +23,9 @@ class DREMTubesRunAction : public G4UserRunAction {
     public:
         //Constructor
         //
+        // The macro setting must outlive the run action.
         DREMTubesRunAction( DREMTubesEventAction* eventAction, const G4bool& savePrimaryDirection );
+        DREMTubesRunAction(DREMTubesEventAction*, const G4bool&&) = delete;
         //De-constructor
         //
         virtual ~DREMTubesRunAction();
@@ -36,6 +38,7 @@ class DREMTubesRunAction : public G4UserRunAction {
     private:
         DREMTubesEventAction* fEventAction;
         const G4bool& fSavePrimaryDirection;
+        G4int fNtupleId;
         G4bool fNtupleFinished = false;
 
 };

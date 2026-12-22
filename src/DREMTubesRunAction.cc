@@ -48,7 +48,7 @@ DREMTubesRunAction::DREMTubesRunAction( DREMTubesEventAction* eventAction, const
 
     //Define ntuple structure
     //
-    analysisManager->CreateNtuple("DREMTubesout", "DREMTubesoutput");
+    fNtupleId = analysisManager->CreateNtuple("DREMTubesout", "DREMTubesoutput");
 
     //Helpers to create the columns of the ntuple:
     //  addD / addI: scalar column (double / int), filled by name in EventAction
@@ -130,10 +130,10 @@ void DREMTubesRunAction::BeginOfRunAction( const G4Run* Run )  {
         fEventAction->SetSavePrimaryDirection(fSavePrimaryDirection);
         if (fSavePrimaryDirection) {
             for (const char* name : {"PrimaryDirX", "PrimaryDirY", "PrimaryDirZ"}) {
-                fEventAction->SetColumnId(name, analysisManager->CreateNtupleDColumn(name));
+                fEventAction->SetColumnId(name, analysisManager->CreateNtupleDColumn(fNtupleId, name));
             }
         }
-        analysisManager->FinishNtuple();
+        analysisManager->FinishNtuple(fNtupleId);
         fNtupleFinished = true;
     }
     std::string runnumber = std::to_string( Run->GetRunID() );
