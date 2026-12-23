@@ -21,12 +21,11 @@
       </ul>
     </li>
     <li><a href="#available-datasets-and-analyses">Available datasets and analyses</a></li>
-    <li><a href="#run-metadata">Run metadata printout</a></li>
+    <li><a href="#run-metadata">Run metadata</a></li>
     <li><a href="#output-variables">Output variables</a></li>
     <li>
       <a href="#how-to">How to</a>
       <ul>
-        <li><a href="#rotate-and-shift-calorimeter">Rotate and shift calorimeter</a></li>
         <li><a href="#build-compile-and-execute-on-maclinux">Build, compile and execute on Mac/Linux</a></li>
         <li><a href="#build-compile-and-execute-on-lxplus">Build, compile and execute on lxplus</a></li>
         <li><a href="#submit-a-job-with-htcondor-on-lxplus">Submit a job with HTCondor on lxplus</a></li>
@@ -57,174 +56,57 @@ The project targets a standalone Geant4 simulation of the Dual-Readout tubes-bas
 
 ## Run metadata
 
-Each run writes `DREMTubesout_Run<runID>.metadata.json` beside its ROOT file.
-The master records the settings after opening the ROOT file and before processing
-events. Each `/run/beamOn` in a scan gets its own snapshot. A new invocation
-starts at run 0 and can overwrite previous files. Use a separate output directory
-for each job.
+Each `/run/beamOn` writes a JSON file beside the ROOT file, replacing the
+`.root` extension with `.metadata.json`. The default is
+`DREMTubesout_Run<runID>.metadata.json`. If a macro opens `results/mu1.root`,
+the metadata goes to `results/mu1.metadata.json`. The master writes it before
+processing events and renames the temporary file atomically. A write failure
+stops the run. Use distinct filenames or directories to avoid overwriting runs.
 
 | JSON field | Contents |
 | --- | --- |
-| `schema_version`, `run_id`, `requested_events`, `threads` | Schema version 1, run identifier, requested event count and configured worker count. |
-| `software` | Build-time Git commit and whether tracked files had staged or unstaged changes. |
-| `geant4_version` | Geant4 release string, including the multithreading marker when present. |
-| `command_line` | Original argument array, including the executable and explicitly supplied options. |
-| `macro_path` | Value of `-m` as supplied, or `null` for interactive sessions. |
-| `commands_through_run_start` | Geant4 command history through the current `/run/beamOn`, including nested macro commands and seed settings. The original macro text and RNG state are omitted. |
-| `random` | Master random engine, initial seed inputs and their source. |
-| `beam` | General Particle Source (GPS) settings for each source at run start. |
-| `output.save_primary_direction` | Whether the ROOT tree includes `PrimaryDirX`, `PrimaryDirY` and `PrimaryDirZ`. |
-| `geometry` | Module and fibre dimensions, packing factor, maps, orientation, counters, constructed alignment and material names. |
-| `physics` | Selected reference physics list, runtime dataset versions and production cuts. |
-| `signal_helper_defaults` | Birks constant, PMT and SiPM photoelectron yields and attenuation lengths from the fast signal calculations. |
+| `schema_version`, `run_id`, `requested_events`, `threads` | Schema version 1, run identifier, requested event count and worker count. |
+| `software`, `geant4_version` | Git commit, edits to tracked files and Geant4 release. CMake refreshes Git information on each build. Unknown values are `null`. |
+| `command_line`, `macro_path`, `commands_through_run_start` | Original arguments, `-m` path or `null`, and commands through this run start, including nested macros. |
+| `random` | Master engine, initial seed inputs and seed source. |
+| `physics` | Reference list, available dataset versions and production cuts. |
+| `geometry` | Constructed alignment, dimensions, materials, module maps and ancillary volumes. |
+| `signal_helper_defaults` | Birks constant, photoelectron yields and attenuation lengths for the fast readout. |
+| `output.save_primary_direction` | Whether the ROOT tree includes primary direction components. |
 
-### Seeds and primary beam
+**Replaying a scan.** Beam settings are recorded through the `/gps/` commands
+in `commands_through_run_start`. `random.initial_seeds` records the latest `/random/setSeeds` inputs
+or the engine's default seed. Restoring an engine from a file sets this field
+to `null` until reseeding. The random stream advances between runs, so replaying
+a later run may require the earlier runs or a saved engine state.
 
-`random.engine` names the master engine. `random.initial_seeds` records the
-latest `/random/setSeeds` inputs using Geant4's integer conversion. An engine
-may use only some of these inputs. Without a seed command, the array holds the
-single seed reported by the engine. After `/random/resetEngineFrom`, the array
-is `null` until the next seed command. `random.seed_source` identifies the
-command or the engine. Consecutive runs can share these initial seeds while
-the random stream advances. Replaying a later run in isolation may require
-the engine state and worker configuration.
+**Physics.** `physics.datasets` maps dataset names to versions derived from
+existing runtime directories such as `G4NDL4.7.1`. Missing or unversioned
+directories are skipped. Availability alone does not establish use in an event.
+`production_cuts_mm` gives the world range cuts for photons, electrons, positrons
+and protons. Regions with their own cuts appear in `region_production_cuts_mm`.
 
-`beam.sources` lists the configured GPS sources in index order. Each entry
-includes intensity, particle identity, particles per vertex, energy, angular
-and position distribution types, and the source centre in mm. Monoenergetic
-and Gaussian beams include `energy_GeV`, with `sigma_GeV` for a Gaussian.
-A planar direction is a unit vector. Rectangular half-widths are in local
-x and y order. The snapshot includes settings inherited from earlier runs.
-For specialized distributions, consult the command history for additional
-settings such as spectrum files or beam divergence.
+**Geometry.** Alignment reflects the last construction, even if a later
+`/tbgeo/` command appears in the history. The fast model estimates SiPM signals
+from fibre interactions. The material summary omits the window and sensor.
+`geometry.sipm_modules` gives the tower order in both signal vectors.
 
-`geometry.materials` records the assigned Geant4 names for the absorber,
-fibre cores and claddings, world and installed scintillator counters.
-The geometry includes glass and silicon volumes at the fibre ends. The fast
-readout estimates signals from fibre interactions, so the material summary
-omits the SiPM window and sensor. The order of `geometry.sipm_modules` maps
-tower IDs to the corresponding blocks of `VectorSignals` and `VectorSignalsCher`.
+Each entry in `geometry.ancillary_volumes` is `true` if the corresponding volume is
+present and `false` otherwise. The ROOT branches remain present in both cases.
 
-### Counter inventory
+| Ancillary volume | ROOT measurement |
+| --- | --- |
+| `preshower` | `PSEnergy` |
+| `lateral_leakage` | All entries of `VecLeakCounter` except the last |
+| `tail_catcher` | Last entry of `VecLeakCounter` |
+| `lateral_truth_leakage` | `EscapedEnergyl` |
+| `downstream_truth_leakage` | `EscapedEnergyd` |
+| `backscatter_truth_leakage` | `BackscatterEnergy` |
 
-Use `geometry.counters.included` and `geometry.counters.excluded` to distinguish a
-disabled counter from a counter that measured zero. The ROOT branches remain
-present in both cases. The geometry flags and `leakage_counter_layers` are also
-available directly under `geometry`.
-
-| Counter | Geometry flag | ROOT measurement |
-| --- | --- | --- |
-| `preshower` | `preshower_enabled` | `PSEnergy`, energy deposited in the preshower |
-| `lateral_leakage` | `leakage_counter_enabled` | First `4*N` entries of `VecLeakCounter`, energy deposited around the calorimeter |
-| `tail_catcher` | `leakage_counter_enabled` | Entry `4*N` of `VecLeakCounter`, energy deposited downstream |
-| `lateral_truth_leakage` | `truth_leakage_enabled` | `EscapedEnergyl`, kinetic energy entering the lateral absorber |
-| `downstream_truth_leakage` | `truth_leakage_enabled` | `EscapedEnergyd`, kinetic energy entering the downstream absorber |
-| `backscatter` | `backscatter_enabled` | `BackscatterEnergy`, kinetic energy crossing the front plane upstream |
-
-Here `N` is the configured layer count. Each layer has four positions in the
-order up, right, down, left. The installed lateral count becomes zero when
-physical counters are disabled. The tail-catcher index still describes the
-reserved vector slot. Backscatter has its own switch. With both backscatter
-and preshower enabled, tracks counted at the front plane are stopped before
-they can return to the preshower.
-
-### Physics provenance
-
-`physics.reference_list` identifies the selected Geant4 physics list.
-`physics.datasets` maps each available dataset name to its version string.
-The writer reads versions from runtime directory names such as `G4NDL4.7.1`
-and honors dataset path overrides. It skips missing directories and names
-without a recognizable version. A listed dataset may be available even if
-no interaction in the run uses it.
-
-`physics.production_cuts_mm` gives the world region's range cuts for gamma,
-electron, positron and proton production. Regions in the detector geometry
-with their own cuts appear by name under `physics.region_production_cuts_mm`.
-
-This excerpt shows a run with the default geometry and Geant4 11.5.0.
-
-```json
-{
-  "command_line": ["./DREMTubes", "-m", "run.mac", "-t", "2"],
-  "macro_path": "run.mac",
-  "geant4_version": "$Name: geant4-11-05 [MT]$",
-  "random": {
-    "engine": "MixMaxRng", "seed_source": "/random/setSeeds", "initial_seeds": [1234, 5678]
-  },
-  "beam": {
-    "flat_sampling": false,
-    "multiple_vertex": false,
-    "sources": [{
-      "particle": "pi-", "pdg_id": -211, "particles_per_vertex": 1, "intensity": 1.0,
-      "energy_distribution": "Mono", "energy_GeV": 0.3,
-      "angular_distribution": "planar", "direction": [0, 0, 1],
-      "position_distribution": "Point", "centre_mm": [0, 0, -3500]
-    }]
-  },
-  "geometry": {
-    "materials": {
-      "absorber": "Steel304",
-      "scintillating_fiber_core": "Polystyrene",
-      "scintillating_fiber_cladding": "PMMA",
-      "cherenkov_fiber_core": "PMMA",
-      "cherenkov_fiber_cladding": "Fluorinated_Polymer"
-    },
-    "backscatter_enabled": true,
-    "counters": {
-      "included": ["lateral_leakage", "tail_catcher", "lateral_truth_leakage",
-                   "downstream_truth_leakage", "backscatter"],
-      "excluded": ["preshower"],
-      "lateral_leakage": {"layers": 4, "counters_per_layer": 4, "total_counters": 16,
-                          "ordering": ["up", "right", "down", "left"]},
-      "tail_catcher": {"vector_index": 16},
-      "backscatter": {"volume": "truthLeakFront", "output_variable": "BackscatterEnergy",
-                      "direction": "upstream", "quantity": "kinetic_energy", "unit": "MeV"}
-    }
-  },
-  "physics": {
-    "reference_list": "FTFP_BERT",
-    "production_cuts_mm": {"gamma": 1.0, "electron": 1.0, "positron": 1.0, "proton": 1.0},
-    "datasets": {
-      "G4ABLA": "3.3",
-      "G4CHANNELING": "2.0",
-      "G4EMLOW": "9.0",
-      "G4ENSDFSTATE": "3.0",
-      "G4INCL": "1.3",
-      "G4NDL": "4.7.1",
-      "G4PARTICLEXS": "4.2",
-      "G4PII": "1.3",
-      "G4SAIDDATA": "2.0",
-      "PhotonEvaporation": "6.1.2",
-      "RadioactiveDecay": "6.1.4",
-      "RealSurface": "2.2"
-    }
-  }
-}
-```
-
-### Reproducing a run
-
-CMake refreshes `software.git_commit` and `software.edited_over_last_commit`
-on each build. Untracked files do not affect the edit flag. Unavailable Git
-fields are `null`, including in legacy non-CMake builds. Geometry shifts and
-angles describe the last volume construction. A later `/tbgeo/` command
-appears in the history even if the geometry has yet to be rebuilt.
-
-The writer uses a temporary file and an atomic rename. Failure to publish
-the metadata stops the run. The header-only `nlohmann/json` dependency adds
-no runtime library requirement.
-
-To check a multithreaded build with the default geometry, load the Geant4
-environment and run the following command from the source directory. Omit
-`HIDRA_TEST_HP=1` to skip the optional neutron HP check.
-
-```bash
-HIDRA_SIMULATION=build/DREMTubes HIDRA_TEST_HP=1 python3 tests/test_run_metadata.py
-```
-
+<!-- Output variables: -->
 ## Output variables
 
-Each run writes a ROOT file named `DREMTubesout_Run<runID>.root`. The output ntuple is named `DREMTubesout` and is filled once per event. Values are written in Geant4 internal units, so energies are in MeV and positions or distances are in mm unless stated otherwise. Signal variables are simulated detected photoelectron counts, abbreviated as p.e.
+The default ROOT filename is `DREMTubesout_Run<runID>.root`. The output ntuple is named `DREMTubesout` and is filled once per event. Values are written in Geant4 internal units, so energies are in MeV and positions or distances are in mm unless stated otherwise. Signal variables are simulated detected photoelectron counts, abbreviated as p.e.
 
 Add `/hidra/output/savePrimaryDirection true` to the macro before `/run/initialize` to save `PrimaryDirX`, `PrimaryDirY`, and `PrimaryDirZ`. These are the components of the primary momentum unit vector at generation in global coordinates. The branches are disabled by default. When an event has multiple primaries, the branches describe the first particle of the first primary vertex. An event without a primary particle or with a primary at zero momentum stores `(0, 0, 0)`. With this option enabled, let the run action open the ROOT file. A file opened with `/analysis/openFile` before the first run causes a fatal error.
 

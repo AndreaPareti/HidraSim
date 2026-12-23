@@ -47,7 +47,7 @@ int main(int argc, char** argv) {
     
     // Error in argument numbers
     //
-    if ( argc > 11 || argc % 2 == 0 ) {
+    if ( argc > 11 ) {
         PrintUsageError::UsageError();
         return 1;
     }
@@ -128,7 +128,7 @@ int main(int argc, char** argv) {
 
     // Get the pointer to the User Interface manager
     auto UImanager = G4UImanager::GetUIpointer();
-    hidra_run_metadata::Initialize(arguments, macro);
+    hidra_run_metadata::Initialize(arguments, macro, custom_pl);
 
     // Process macro or start UI session
     //

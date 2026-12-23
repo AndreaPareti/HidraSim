@@ -1,61 +1,32 @@
-# Generate build provenance without changing the header's timestamp when the
-# values are unchanged. Git is optional; unavailable values remain unknown.
-if(NOT DEFINED DREMTUBES_SOURCE_DIR OR NOT DEFINED DREMTUBES_GIT_HEADER)
-  message(FATAL_ERROR "DREMTUBES_SOURCE_DIR and DREMTUBES_GIT_HEADER are required")
-endif()
-
-set(git_commit "")
-set(edited_over_last_commit -1)
-
+# Refresh on every build. Unknown Git values become null in the JSON.
+set(commit "")
+set(edited -1)
 if(GIT_EXECUTABLE)
-  # Git status need not refresh the source checkout's index during a build.
   set(ENV{GIT_OPTIONAL_LOCKS} 0)
-  execute_process(
-    COMMAND "${GIT_EXECUTABLE}" -C "${DREMTUBES_SOURCE_DIR}" rev-parse --verify HEAD
-    RESULT_VARIABLE commit_result
-    OUTPUT_VARIABLE commit_output
-    OUTPUT_STRIP_TRAILING_WHITESPACE
-    ERROR_QUIET
-    )
-  if(commit_result STREQUAL "0" AND commit_output MATCHES "^[0-9a-fA-F]+$")
-    set(git_commit "${commit_output}")
-    execute_process(
-      COMMAND "${GIT_EXECUTABLE}" -C "${DREMTUBES_SOURCE_DIR}"
-        status --porcelain=v1 --untracked-files=no
-      RESULT_VARIABLE status_result
-      OUTPUT_VARIABLE status_output
-      OUTPUT_STRIP_TRAILING_WHITESPACE
-      ERROR_QUIET
-      )
-    if(status_result STREQUAL "0")
-      if(status_output STREQUAL "")
-        set(edited_over_last_commit 0)
+  execute_process(COMMAND "${GIT_EXECUTABLE}" rev-parse --verify HEAD
+    RESULT_VARIABLE result OUTPUT_VARIABLE revision OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+  if(result STREQUAL "0")
+    set(commit "${revision}")
+    execute_process(COMMAND "${GIT_EXECUTABLE}" status --porcelain --untracked-files=no
+      RESULT_VARIABLE result OUTPUT_VARIABLE changes ERROR_QUIET)
+    if(result STREQUAL "0")
+      if(changes STREQUAL "")
+        set(edited 0)
       else()
-        set(edited_over_last_commit 1)
+        set(edited 1)
       endif()
-    else()
-      message(WARNING "Cannot determine local Git edits; software.edited_over_last_commit will be null")
     endif()
-  else()
-    message(WARNING "Cannot determine Git commit; software Git fields will be null")
   endif()
-else()
-  message(WARNING "Git is unavailable; software Git fields will be null")
 endif()
 
-set(header_content "// Generated at build time; do not edit.
-#ifndef DREMTUBES_GIT_VERSION_HH
-#define DREMTUBES_GIT_VERSION_HH
-#define DREMTUBES_GIT_COMMIT \"${git_commit}\"
-#define DREMTUBES_EDITED_OVER_LAST_COMMIT ${edited_over_last_commit}
-#endif
+# Leave the timestamp alone when the same revision is rebuilt.
+set(header "#pragma once
+#define DREMTUBES_GIT_COMMIT \"${commit}\"
+#define DREMTUBES_EDITED_OVER_LAST_COMMIT ${edited}
 ")
-set(previous_content "")
-if(EXISTS "${DREMTUBES_GIT_HEADER}")
-  file(READ "${DREMTUBES_GIT_HEADER}" previous_content)
+if(EXISTS "${GIT_HEADER}")
+  file(READ "${GIT_HEADER}" previous)
 endif()
-if(NOT previous_content STREQUAL header_content)
-  get_filename_component(header_directory "${DREMTUBES_GIT_HEADER}" DIRECTORY)
-  file(MAKE_DIRECTORY "${header_directory}")
-  file(WRITE "${DREMTUBES_GIT_HEADER}" "${header_content}")
+if(NOT header STREQUAL previous)
+  file(WRITE "${GIT_HEADER}" "${header}")
 endif()

@@ -25,8 +25,7 @@
 //
 DREMTubesPhysicsList::DREMTubesPhysicsList(G4String physName, const G4bool FullOptic )
     :G4VModularPhysicsList(),
-    fFullOptic( FullOptic ),
-    fReferenceListName( physName ) {
+    fFullOptic( FullOptic ) {
     
     //Define physics list factor and modular physics list
     //

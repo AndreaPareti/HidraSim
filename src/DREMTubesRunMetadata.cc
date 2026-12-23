@@ -3,40 +3,45 @@
 // particles, draw random numbers, or change the configuration of a later run.
 #include "DREMTubesRunMetadata.hh"
 #include "DREMTubesDetectorConstruction.hh"
-#include "DREMTubesPhysicsList.hh"
-#include "DREMTubesPhysicsMetadata.hh"
 #include "DREMTubesSignalHelper.hh"
 
 #ifdef DREMTUBES_HAS_GIT_VERSION
 #include "DREMTubesGitVersion.hh"
 #endif
 
-#include "G4GeneralParticleSourceData.hh"
-#include "G4ParticleDefinition.hh"
+#include "G4ProductionCuts.hh"
+#include "G4Region.hh"
+#include "G4RegionStore.hh"
 #include "G4Run.hh"
 #include "G4RunManager.hh"
 #include "G4SystemOfUnits.hh"
 #include "G4UIcommand.hh"
 #include "G4UImanager.hh"
 #include "G4Version.hh"
+#if G4VERSION_NUMBER >= 1120
+#include "G4EmParameters.hh"
+#include "G4HadronicParameters.hh"
+#endif
 #include "Randomize.hh"
 
 #include <nlohmann/json.hpp>
 
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <limits>
 #include <sstream>
 #include <stdexcept>
 #include <string>
-#include <utility>
 
 namespace {
 
 using Json = nlohmann::json;
+namespace fs = std::filesystem;
 
 Json commandLine = Json::array();
 Json macroPath = nullptr;
+std::string referenceList;
 
 Json GetSoftware()
 {
@@ -50,33 +55,28 @@ Json GetSoftware()
     return software;
 }
 
-Json GetCommands()
+std::vector<std::string> GetCommands()
 {
     auto* ui = G4UImanager::GetUIpointer();
-    Json commands = Json::array();
+    std::vector<std::string> commands;
     for (int index = 0; index < ui->GetNumberOfHistory(); ++index) {
-        commands.push_back(std::string(ui->GetPreviousCommand(index)));
+        commands.emplace_back(ui->GetPreviousCommand(index));
     }
     return commands;
 }
 
-Json GetRandom(const Json& commands)
+Json GetRandom(const std::vector<std::string>& commands)
 {
     const auto* engine = G4Random::getTheEngine();
-    Json random = {{"engine", engine->name()}, {"initial_seeds", {engine->getSeed()}},
-                   {"seed_source", "engine"}};
     // CLHEP's seed-array pointer has no portable length or lifetime. Keep
     // the actual UI input, including zero seeds, across successive beamOn calls.
     for (auto it = commands.rbegin(); it != commands.rend(); ++it) {
-        const auto& line = it->get_ref<const std::string&>();
-        if (line.find("/random/") == std::string::npos) continue;
-        std::istringstream input(line);
+        if (it->find("/random/") == std::string::npos) continue;
+        std::istringstream input(*it);
         std::string command;
         input >> command;
         if (command == "/random/resetEngineFrom") {
-            random["initial_seeds"] = nullptr;
-            random["seed_source"] = command;
-            break;
+            return {{"engine", engine->name()}, {"initial_seeds", nullptr}, {"seed_source", command}};
         }
         if (command != "/random/setSeeds") continue;
         std::vector<long> seeds;
@@ -86,125 +86,101 @@ Json GetRandom(const Json& commands)
             seeds.push_back(G4UIcommand::ConvertToLongInt(token.c_str()));
         }
         if (seeds.size() < 2) continue; // Geant4 ignores a single argument.
-        random["initial_seeds"] = seeds;
-        random["seed_source"] = command;
-        break;
+        return {{"engine", engine->name()}, {"initial_seeds", seeds}, {"seed_source", command}};
     }
-    return random;
+    return {{"engine", engine->name()}, {"initial_seeds", {engine->getSeed()}}, {"seed_source", "engine"}};
 }
 
-Json XYZ(const G4ThreeVector& v)
+struct Dataset {
+    const char* name;
+    const char* variable;
+    const char* installPath;
+};
+
+std::string DatasetVersion(const std::string& name, fs::path directory)
 {
-    return {v.x(), v.y(), v.z()};
+    // Match the complete Geant4 directory convention, e.g. G4NDL4.7.1.
+    if (!directory.has_filename()) directory = directory.parent_path();
+    const auto base = directory.filename().string();
+    if (base.compare(0, name.size(), name) != 0) return {};
+    const auto version = base.substr(name.size());
+    if (version.empty() || version.front() == '.' || version.back() == '.' ||
+        version.find("..") != std::string::npos ||
+        version.find_first_not_of("0123456789.") != std::string::npos) return {};
+    return version;
 }
 
-Json GetSource(const G4SingleParticleSource& source)
+fs::path RuntimeDirectory(const Dataset& dataset)
 {
-    const auto* particle = source.GetParticleDefinition();
-    if (!particle) throw std::runtime_error("GPS source has no particle definition");
-    auto* energy = source.GetEneDist();
-    auto* angle = source.GetAngDist();
-    const auto* pos = source.GetPosDist();
-    const auto& type = energy->GetEnergyDisType();
-    const auto angular = angle->GetDistType();
-    const auto& position = pos->GetPosDisType();
-    Json config = {
-        {"particle", std::string(particle->GetParticleName())},
-        {"pdg_id", particle->GetPDGEncoding()},
-        {"particles_per_vertex", source.GetNumberOfParticles()},
-        {"energy_distribution", std::string(type)},
-        {"angular_distribution", std::string(angular)},
-        {"position_distribution", std::string(position)},
-        {"centre_mm", XYZ(pos->GetCentreCoords() / mm)}
+#if G4VERSION_NUMBER >= 1120
+    // Prefer paths already selected by the physics configuration. Calling
+    // G4FindDataDir on unused datasets would change the process environment.
+    const std::string name = dataset.name;
+    if (name == "G4EMLOW") return std::string(G4EmParameters::Instance()->GetDirLEDATA());
+    if (name == "G4PARTICLEXS") return std::string(G4HadronicParameters::Instance()->GetDirPARTICLEXS());
+#endif
+    if (const char* path = std::getenv(dataset.variable)) return path;
+    if (!dataset.installPath[0]) return {};
+    if (const char* root = std::getenv("GEANT4_DATA_DIR")) {
+        return fs::path(root) / fs::path(dataset.installPath).filename();
+    }
+    return dataset.installPath;
+}
+
+Json GetDatasets()
+{
+    static const Dataset datasets[] = {
+#ifdef DREMTUBES_HAS_DATASET_LIST
+#include "DREMTubesDatasets.inc"
+#else
+        {"G4EMLOW", "G4LEDATA", ""},
+        {"G4PARTICLEXS", "G4PARTICLEXSDATA", ""},
+        {"G4NDL", "G4NEUTRONHPDATA", ""},
+        {"G4SAIDDATA", "G4SAIDXSDATA", ""},
+        {"G4PII", "G4PIIDATA", ""},
+#endif
     };
-    if (type == "Mono" || type == "Gauss") config["energy_GeV"] = energy->GetMonoEnergy() / GeV;
-    if (type == "Gauss") config["sigma_GeV"] = energy->GetSE() / GeV;
-    if (angular == "planar") config["direction"] = XYZ(angle->GetDirection());
-    if (angular == "iso" || angular == "cos") {
-        config["theta_deg"] = {angle->GetMinTheta() / deg, angle->GetMaxTheta() / deg};
-        config["phi_deg"] = {angle->GetMinPhi() / deg, angle->GetMaxPhi() / deg};
+    Json result = Json::object();
+    for (const auto& dataset : datasets) {
+        const auto path = RuntimeDirectory(dataset);
+        std::error_code error;
+        if (path.empty() || !fs::is_directory(path, error)) continue;
+        const auto version = DatasetVersion(dataset.name, path);
+        if (!version.empty()) result[dataset.name] = version;
     }
-    if (position != "Point") {
-        const auto& shape = pos->GetPosDisShape();
-        if (pos->GetRotx() != G4ThreeVector(1, 0, 0) || pos->GetRoty() != G4ThreeVector(0, 1, 0)) {
-            config["position_axes"] = {XYZ(pos->GetRotx()), XYZ(pos->GetRoty())};
-        }
-        config["shape"] = std::string(shape);
-        if (shape == "Circle" || shape == "Annulus" || shape == "Sphere" || shape == "Cylinder") {
-            config["radius_mm"] = pos->GetRadius() / mm;
-            if (shape == "Annulus") config["inner_radius_mm"] = pos->GetRadius0() / mm;
-            if (shape == "Cylinder") config["half_length_mm"] = pos->GetHalfZ() / mm;
-        } else {
-            config["half_width_mm"] = {pos->GetHalfX() / mm, pos->GetHalfY() / mm};
-            if (position == "Volume" || position == "Surface") {
-                config["half_width_mm"].push_back(pos->GetHalfZ() / mm);
-            }
-        }
-    }
-    return config;
+    return result;
 }
 
-Json GetBeam()
+Json RangeCuts(const G4ProductionCuts& cuts)
 {
-    // GPS data is shared. At master run start workers are idle. The indexed
-    // getter also selects the source, so restore it before serializing anything.
-    auto* gps = G4GeneralParticleSourceData::Instance();
-    const int count = gps->GetSourceVectorSize();
-    const auto* selected = gps->GetCurrentSource();
-    std::vector<const G4SingleParticleSource*> sources(count, selected);
-    if (count > 1) {
-        int restore = -1;
-        for (int i = 0; i < count; ++i) {
-            sources[i] = gps->GetCurrentSource(i);
-            if (sources[i] == selected) restore = i;
-        }
-        if (restore >= 0) gps->GetCurrentSource(restore);
-    }
-
-    Json beam = {{"sources", Json::array()}, {"multiple_vertex", gps->GetMultipleVertex()},
-                 {"flat_sampling", gps->GetFlatSampling()}};
-    for (int i = 0; i < count; ++i) {
-        auto source = GetSource(*sources[i]);
-        source["intensity"] = gps->GetIntensity(i);
-        beam["sources"].push_back(std::move(source));
-    }
-    return beam;
-}
-
-Json GetCounters()
-{
-    Json included = Json::array();
-    Json excluded = Json::array();
-    auto record = [&](const char* name, bool enabled) {
-        (enabled ? included : excluded).push_back(name);
-    };
-    const int lateralCount = 4 * NofLeakCounterLayers;
-    record("preshower", PreShowerIn);
-    record("lateral_leakage", LeakageCounterIn && lateralCount > 0);
-    record("tail_catcher", LeakageCounterIn);
-    record("lateral_truth_leakage", TruthLeakageIn);
-    record("downstream_truth_leakage", TruthLeakageIn);
-    record("backscatter", BackscatterIn);
-
-    // VecLeakCounter keeps its configured layout even without physical counters.
     return {
-        {"included", included},
-        {"excluded", excluded},
-        {"lateral_leakage", {
-            {"layers", NofLeakCounterLayers},
-            {"counters_per_layer", 4},
-            {"total_counters", LeakageCounterIn ? lateralCount : 0},
-            {"ordering", {"up", "right", "down", "left"}}
-        }},
-        {"tail_catcher", {{"vector_index", lateralCount}}},
-        {"backscatter", {
-            {"volume", "truthLeakFront"},
-            {"output_variable", "BackscatterEnergy"},
-            {"direction", "upstream"},
-            {"quantity", "kinetic_energy"},
-            {"unit", "MeV"}
-        }}
+        {"gamma", cuts.GetProductionCut(idxG4GammaCut) / mm},
+        {"electron", cuts.GetProductionCut(idxG4ElectronCut) / mm},
+        {"positron", cuts.GetProductionCut(idxG4PositronCut) / mm},
+        {"proton", cuts.GetProductionCut(idxG4ProtonCut) / mm}
     };
+}
+
+Json GetPhysics()
+{
+    Json result = {
+        {"reference_list", referenceList},
+        {"datasets", GetDatasets()}
+    };
+    const auto* regions = G4RegionStore::GetInstance();
+    const auto* world = regions->GetRegion("DefaultRegionForTheWorld", false);
+    if (!world || !world->GetProductionCuts()) {
+        throw std::runtime_error("cannot read Geant4 world production cuts");
+    }
+    const auto* defaults = world->GetProductionCuts();
+    result["production_cuts_mm"] = RangeCuts(*defaults);
+    for (const auto* region : *regions) {
+        const auto* cuts = region->GetProductionCuts();
+        if (region->IsInMassGeometry() && cuts && cuts != defaults) {
+            result["region_production_cuts_mm"][region->GetName()] = RangeCuts(*cuts);
+        }
+    }
+    return result;
 }
 
 Json GetGeometry(const DREMTubesDetectorConstruction& detector)
@@ -224,12 +200,14 @@ Json GetGeometry(const DREMTubesDetectorConstruction& detector)
         {"y_shift_mm", detector.GetConstructedYshift() / mm},
         {"horizontal_rotation_deg", detector.GetConstructedOrzrot() / deg},
         {"vertical_rotation_deg", detector.GetConstructedVerrot() / deg},
-        {"preshower_enabled", PreShowerIn},
-        {"leakage_counter_enabled", LeakageCounterIn},
-        {"truth_leakage_enabled", TruthLeakageIn},
-        {"backscatter_enabled", BackscatterIn},
-        {"counters", GetCounters()},
-        {"leakage_counter_layers", NofLeakCounterLayers},
+        {"ancillary_volumes", {
+            {"preshower", PreShowerIn},
+            {"lateral_leakage", LeakageCounterIn && NofLeakCounterLayers > 0},
+            {"tail_catcher", LeakageCounterIn},
+            {"lateral_truth_leakage", TruthLeakageIn},
+            {"downstream_truth_leakage", TruthLeakageIn},
+            {"backscatter_truth_leakage", BackscatterIn}
+        }},
         {"module_map", modflag},
         {"sipm_modules", SiPMMod}
     };
@@ -249,23 +227,25 @@ Json GetSignalHelpers()
 
 } // namespace
 
-void hidra_run_metadata::Initialize(const std::vector<std::string>& arguments, const std::string& macro)
+void hidra_run_metadata::Initialize(const std::vector<std::string>& arguments, const std::string& macro,
+                                    const std::string& physicsList)
 {
     commandLine = arguments;
+    referenceList = physicsList;
     macroPath = macro.empty() ? Json(nullptr) : Json(macro);
     // The usual short UI history would discard setup commands in long scans.
     // Retain commands in memory; no fixed-name history file is created.
     G4UImanager::GetUIpointer()->SetMaxHistSize(std::numeric_limits<int>::max());
 }
 
-void hidra_run_metadata::Write(const G4Run& run, bool savePrimaryDirection)
+void hidra_run_metadata::Write(const G4Run& run, bool savePrimaryDirection, const std::string& rootFile)
 {
     const auto* manager = G4RunManager::GetRunManager();
     const auto* detector = dynamic_cast<const DREMTubesDetectorConstruction*>(manager->GetUserDetectorConstruction());
-    const auto* physics = dynamic_cast<const DREMTubesPhysicsList*>(manager->GetUserPhysicsList());
-    if (!detector || !physics) throw std::runtime_error("cannot read HidraSim run configuration");
+    if (!detector) throw std::runtime_error("cannot read HidraSim run configuration");
 
-    Json metadata = {
+    const auto commands = GetCommands();
+    const Json metadata = {
         {"schema_version", 1},
         {"software", GetSoftware()},
         {"geant4_version", std::string(G4Version)},
@@ -275,19 +255,19 @@ void hidra_run_metadata::Write(const G4Run& run, bool savePrimaryDirection)
         {"run_id", run.GetRunID()},
         {"threads", manager->GetNumberOfThreads()},
         {"requested_events", manager->GetNumberOfEventsToBeProcessed()},
-        {"commands_through_run_start", GetCommands()},
-        {"beam", GetBeam()},
+        {"commands_through_run_start", commands},
+        {"random", GetRandom(commands)},
         {"geometry", GetGeometry(*detector)},
-        {"physics", GetPhysics(*physics)},
+        {"physics", GetPhysics()},
         {"signal_helper_defaults", GetSignalHelpers()}
     };
-    metadata["random"] = GetRandom(metadata.at("commands_through_run_start"));
 
-    const std::string filename = "DREMTubesout_Run" + std::to_string(run.GetRunID()) + ".metadata.json";
+    if (rootFile.empty()) throw std::runtime_error("missing ROOT output filename");
+    const auto filename = fs::path(rootFile).replace_extension(".metadata.json").string();
     std::ofstream output(filename + ".tmp");
     output.exceptions(std::ios::failbit | std::ios::badbit);
     output << metadata.dump(2) << '\n';
     output.close();
-    std::filesystem::rename(filename + ".tmp", filename);
+    fs::rename(filename + ".tmp", filename);
     G4cout << "DREMTubes-> Run metadata: " << filename << G4endl;
 }
