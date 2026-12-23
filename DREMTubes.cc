@@ -27,6 +27,9 @@
 #include "G4VisExecutive.hh"
 #include "G4UIExecutive.hh"
 
+#include <string>
+#include <vector>
+
 // G4err output for usage error
 //
 namespace PrintUsageError {
@@ -44,7 +47,7 @@ int main(int argc, char** argv) {
     
     // Error in argument numbers
     //
-    if ( argc > 11 ) {
+    if ( argc > 11 || argc % 2 == 0 ) {
         PrintUsageError::UsageError();
         return 1;
     }
@@ -80,6 +83,9 @@ int main(int argc, char** argv) {
     //
     if (FullOptic){ G4cout<<"DREMTubes-> Run with full optical description"<<G4endl; } 
   
+    // A UI backend may consume command-line arguments during initialization.
+    const std::vector<std::string> arguments(argv, argv + argc);
+
     // Detect interactive mode (if no macro provided) and define UI session
     //
     G4UIExecutive* ui = nullptr;
@@ -122,7 +128,7 @@ int main(int argc, char** argv) {
 
     // Get the pointer to the User Interface manager
     auto UImanager = G4UImanager::GetUIpointer();
-    hidra_run_metadata::Initialize();
+    hidra_run_metadata::Initialize(arguments, macro);
 
     // Process macro or start UI session
     //

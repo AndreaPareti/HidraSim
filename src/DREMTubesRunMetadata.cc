@@ -16,6 +16,7 @@
 #include "G4RunManager.hh"
 #include "G4SystemOfUnits.hh"
 #include "G4UImanager.hh"
+#include "G4Version.hh"
 
 #include <nlohmann/json.hpp>
 
@@ -28,6 +29,9 @@
 namespace {
 
 using Json = nlohmann::json;
+
+Json commandLine = Json::array();
+Json macroPath = nullptr;
 
 Json GetSoftware()
 {
@@ -51,6 +55,42 @@ Json GetCommands()
     return commands;
 }
 
+Json GetCounters()
+{
+    Json included = Json::array();
+    Json excluded = Json::array();
+    auto record = [&](const char* name, bool enabled) {
+        (enabled ? included : excluded).push_back(name);
+    };
+    const int lateralCount = 4 * NofLeakCounterLayers;
+    record("preshower", PreShowerIn);
+    record("lateral_leakage", LeakageCounterIn && lateralCount > 0);
+    record("tail_catcher", LeakageCounterIn);
+    record("lateral_truth_leakage", TruthLeakageIn);
+    record("downstream_truth_leakage", TruthLeakageIn);
+    record("backscatter", BackscatterIn);
+
+    // VecLeakCounter keeps its configured layout even without physical counters.
+    return {
+        {"included", included},
+        {"excluded", excluded},
+        {"lateral_leakage", {
+            {"layers", NofLeakCounterLayers},
+            {"counters_per_layer", 4},
+            {"total_counters", LeakageCounterIn ? lateralCount : 0},
+            {"ordering", {"up", "right", "down", "left"}}
+        }},
+        {"tail_catcher", {{"vector_index", lateralCount}}},
+        {"backscatter", {
+            {"volume", "truthLeakFront"},
+            {"output_variable", "BackscatterEnergy"},
+            {"direction", "upstream"},
+            {"quantity", "kinetic_energy"},
+            {"unit", "MeV"}
+        }}
+    };
+}
+
 Json GetGeometry(const DREMTubesDetectorConstruction& detector)
 {
     return {
@@ -70,6 +110,8 @@ Json GetGeometry(const DREMTubesDetectorConstruction& detector)
         {"preshower_enabled", PreShowerIn},
         {"leakage_counter_enabled", LeakageCounterIn},
         {"truth_leakage_enabled", TruthLeakageIn},
+        {"backscatter_enabled", BackscatterIn},
+        {"counters", GetCounters()},
         {"leakage_counter_layers", NofLeakCounterLayers},
         {"module_map", modflag},
         {"sipm_modules", SiPMMod}
@@ -113,14 +155,16 @@ Json GetSignalHelpers()
 
 } // namespace
 
-void hidra_run_metadata::Initialize()
+void hidra_run_metadata::Initialize(const std::vector<std::string>& arguments, const std::string& macro)
 {
+    commandLine = arguments;
+    macroPath = macro.empty() ? Json(nullptr) : Json(macro);
     // The usual short UI history would discard setup commands in long scans.
     // Retain commands in memory; no fixed-name history file is created.
     G4UImanager::GetUIpointer()->SetMaxHistSize(std::numeric_limits<int>::max());
 }
 
-void hidra_run_metadata::Write(const G4Run& run)
+void hidra_run_metadata::Write(const G4Run& run, bool savePrimaryDirection)
 {
     const auto* manager = G4RunManager::GetRunManager();
     const auto* detector = dynamic_cast<const DREMTubesDetectorConstruction*>(manager->GetUserDetectorConstruction());
@@ -130,6 +174,10 @@ void hidra_run_metadata::Write(const G4Run& run)
     const Json metadata = {
         {"schema_version", 1},
         {"software", GetSoftware()},
+        {"geant4_version", std::string(G4Version)},
+        {"command_line", commandLine},
+        {"macro_path", macroPath},
+        {"output", {{"save_primary_direction", savePrimaryDirection}}},
         {"run_id", run.GetRunID()},
         {"threads", manager->GetNumberOfThreads()},
         {"requested_events", manager->GetNumberOfEventsToBeProcessed()},

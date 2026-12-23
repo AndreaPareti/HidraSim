@@ -120,17 +120,6 @@ DREMTubesRunAction::~DREMTubesRunAction(){
 //
 void DREMTubesRunAction::BeginOfRunAction( const G4Run* Run )  {
 
-    if (IsMaster()) {
-        try {
-            hidra_run_metadata::Write(*Run);
-        } catch (const std::exception& error) {
-            G4ExceptionDescription message;
-            message << "Cannot write metadata for run " << Run->GetRunID() << ": " << error.what();
-            G4Exception("DREMTubesRunAction::BeginOfRunAction", "RunMetadataWrite",
-                        FatalException, message);
-        }
-    }
-
     //Save random seeds (optional)
     //
     //G4RunManager::GetRunManager()->SetRandomNumberStore( true );
@@ -160,6 +149,16 @@ void DREMTubesRunAction::BeginOfRunAction( const G4Run* Run )  {
                     FatalException, ("Cannot open ROOT output " + outputfile).c_str());
     }
 
+    if (IsMaster()) {
+        try {
+            hidra_run_metadata::Write(*Run, fSavePrimaryDirection);
+        } catch (const std::exception& error) {
+            G4ExceptionDescription message;
+            message << "Cannot write metadata for run " << Run->GetRunID() << ": " << error.what();
+            G4Exception("DREMTubesRunAction::BeginOfRunAction", "RunMetadataWrite",
+                        FatalException, message);
+        }
+    }
 }
 
 void DREMTubesRunAction::EndOfRunAction( const G4Run* ) {
