@@ -55,38 +55,132 @@ The project targets a standalone Geant4 simulation of the Dual-Readout tubes-bas
 - Dual-Readout Calorimetry Meeting 21/7/2021, **DREMTubes: A Geant4 simulation of the DR tubes prototype 2021 beam tests** [![Website shields.io](https://img.shields.io/website-up-down-green-red/http/shields.io.svg)](https://indico.cern.ch/event/1061304/contributions/4460441/attachments/2285253/3883980/DR_lopezzot_21_7_2021.pdf)
 
 
-<!-- Output variables: -->
 ## Run metadata
 
-Each run also writes `DREMTubesout_Run<runID>.metadata.json` beside its ROOT output. The master thread writes this once at run start, after setup commands and before event processing. A scan with several `/run/beamOn` commands gets a separate snapshot of the commands and detector configuration for each run.
-N.B.: Every time ./DREMTubes is launched, it will start from Run 0, and overwrite previous ROOT output and metadata files.
+Each run writes `DREMTubesout_Run<runID>.metadata.json` beside its ROOT file.
+The master records the settings after opening the ROOT file and before processing
+events. Each `/run/beamOn` in a scan gets its own snapshot. A new invocation
+starts at run 0 and can overwrite previous files. Use a separate output directory
+for each job.
 
-| JSON group | Contents |
+| JSON field | Contents |
 | --- | --- |
-| `software` | Full build-time Git commit (`git_commit`) and whether tracked files had staged or unstaged changes (`edited_over_last_commit`). |
-| `commands_through_run_start` | Chronological Geant4 command history, including commands executed by nested macros. The current `/run/beamOn` command is included. |
-| `geometry` | Module/fibre counts, dimensions, packing factor, module/readout maps, module orientation, ancillary detector settings, and constructed shifts/tilts. |
-| `physics` | Selected reference physics list and registered optical-photon processes with their activation status on the master. |
-| `signal_helper_defaults` | Birks constant, scintillation/Cherenkov PE yields, and attenuation lengths read from the same constants used by the fast signal calculations. The yields currently apply to both PMTs and SiPMs. |
+| `schema_version`, `run_id`, `requested_events`, `threads` | Schema version 1, run identifier, requested event count and configured worker count. |
+| `software` | Build-time Git commit and whether tracked files had staged or unstaged changes. |
+| `geant4_version` | Geant4 release string, including the multithreading marker when present. |
+| `command_line` | Original argument array, including the executable and explicitly supplied options. |
+| `macro_path` | Value of `-m` as supplied, or `null` for interactive sessions. |
+| `commands_through_run_start` | Geant4 command history through the current `/run/beamOn`, including nested macro commands and seed settings. The original macro text and RNG state are omitted. |
+| `output.save_primary_direction` | Whether the ROOT tree includes `PrimaryDirX`, `PrimaryDirY` and `PrimaryDirZ`. |
+| `geometry` | Module and fibre dimensions, packing factor, maps, orientation, counters and constructed alignment. |
+| `physics` | Selected reference list, optical process activation, active cross-section providers and data libraries. |
+| `signal_helper_defaults` | Birks constant, PMT and SiPM photoelectron yields and attenuation lengths from the fast signal calculations. |
 
-The file also identifies the run, requested event count, worker count, and JSON schema version. Parameter names include their units (mm, MeV, and degrees where applicable). The packing factor is the actual value used by the geometry to buile the hexagonal module contour, including its existing numerical approximation.
+### Counter inventory
 
-CMake captures the Git information on every executable build, so the usual build and run commands stay the same. Untracked files do not affect `edited_over_last_commit`. Rebuild after source changes to update the embedded information.
+Use `geometry.counters.included` and `geometry.counters.excluded` to distinguish a
+disabled counter from a counter that measured zero. The ROOT branches remain
+present in both cases. The geometry flags and `leakage_counter_layers` are also
+available directly under `geometry`.
 
-Git is optional at build time. If Git or repository information is unavailable, the build emits a warning and the Git fields are `null`. If only detection of local edits fails, the commit is retained and `edited_over_last_commit` is
-`null`. Legacy non-CMake builds report both fields as `null`.
+| Counter | Geometry flag | ROOT measurement |
+| --- | --- | --- |
+| `preshower` | `preshower_enabled` | `PSEnergy`, energy deposited in the preshower |
+| `lateral_leakage` | `leakage_counter_enabled` | First `4*N` entries of `VecLeakCounter`, energy deposited around the calorimeter |
+| `tail_catcher` | `leakage_counter_enabled` | Entry `4*N` of `VecLeakCounter`, energy deposited downstream |
+| `lateral_truth_leakage` | `truth_leakage_enabled` | `EscapedEnergyl`, kinetic energy entering the lateral absorber |
+| `downstream_truth_leakage` | `truth_leakage_enabled` | `EscapedEnergyd`, kinetic energy entering the downstream absorber |
+| `backscatter` | `backscatter_enabled` | `BackscatterEnergy`, kinetic energy crossing the front plane upstream |
 
-Seed-setting commands are retained in the command history along with the other macro commands. No separate RNG state is recorded.
+Here `N` is the configured layer count. Each layer has four positions in the
+order up, right, down, left. The installed lateral count becomes zero when
+physical counters are disabled. The tail-catcher index still describes the
+reserved vector slot. Backscatter has its own switch. With both backscatter
+and preshower enabled, tracks counted at the front plane are stopped before
+they can return to the preshower.
 
-Geometry shifts and angles describe the last volume construction. Changing a
-`/tbgeo/` setting after initialization does not itself rebuild the geometry;
-the pending command remains in the history while the geometry snapshot retains
-the alignment actually used by the constructed volumes.
+### Physics provenance
 
-Metadata is written through a temporary file; a write or rename failure stops
-the run with an explicit error. The writer uses the header-only `nlohmann/json`
-library, which is required at build time and adds no shared library dependency
-for simulation jobs.
+Look up a particle by name in `physics.cross_sections`. Each entry gives the
+PDG ID and active electromagnetic and hadronic processes on the master.
+Combined gamma and neutron processes expose their accessible subprocesses.
+Hadronic `providers` follow Geant4 registration order, with later applicable
+entries taking priority. Electromagnetic providers are the registered models.
+`physics.optical_photon_processes` reports optical activation separately.
+
+A provider's `dataset` links to `physics.datasets` when the external library is
+known. The value is `null` for built-in or unverified associations. Use
+`geant4_version` to identify the implementation release. The inventory describes
+the configuration at run start. The choice at a particular interaction can
+depend on particle energy and target material.
+
+For each data library, `expected_version` comes from the Geant4 installation
+reported to CMake. The writer checks initialized physics paths, individual
+dataset environment variables, `GEANT4_DATA_DIR` and the installation path.
+`available` means the directory exists. The runtime `version` comes from its
+standard name, such as `G4PARTICLEXS4.1`, and is `null` for an unavailable or
+unrecognized directory. Directory names do not verify file contents or prove
+that a particular run used the data.
+
+This excerpt shows selected fields for a default geometry and one neutron process.
+
+```json
+{
+  "command_line": ["./DREMTubes", "-m", "run.mac", "-t", "2"],
+  "macro_path": "run.mac",
+  "geant4_version": "$Name: geant4-11-02-patch-02 [MT]$",
+  "geometry": {
+    "backscatter_enabled": true,
+    "counters": {
+      "included": ["lateral_leakage", "tail_catcher", "lateral_truth_leakage",
+                   "downstream_truth_leakage", "backscatter"],
+      "excluded": ["preshower"],
+      "lateral_leakage": {"layers": 4, "counters_per_layer": 4, "total_counters": 16,
+                          "ordering": ["up", "right", "down", "left"]},
+      "tail_catcher": {"vector_index": 16},
+      "backscatter": {"volume": "truthLeakFront", "output_variable": "BackscatterEnergy",
+                      "direction": "upstream", "quantity": "kinetic_energy", "unit": "MeV"}
+    }
+  },
+  "physics": {
+    "reference_list": "FTFP_BERT",
+    "cross_sections": {
+      "neutron": {
+        "pdg_id": 2112,
+        "processes": [{
+          "name": "neutronInelastic", "type": "Hadronic",
+          "models": ["FTFP", "BertiniCascade"],
+          "providers": [{"name": "G4NeutronInelasticXS", "dataset": "G4PARTICLEXS"}]
+        }]
+      }
+    },
+    "datasets": {
+      "G4PARTICLEXS": {"environment_variable": "G4PARTICLEXSDATA",
+                       "expected_version": "4.0", "version": "4.0", "available": true}
+    }
+  }
+}
+```
+
+### Reproducing a run
+
+CMake refreshes `software.git_commit` and `software.edited_over_last_commit`
+on each build. Untracked files do not affect the edit flag. Unavailable Git
+fields are `null`, including in legacy non-CMake builds. Geometry shifts and
+angles describe the last volume construction. A later `/tbgeo/` command
+appears in the history even if the geometry has yet to be rebuilt.
+
+The writer uses a temporary file and an atomic rename. Failure to publish
+the metadata stops the run. The header-only `nlohmann/json` dependency adds
+no runtime library requirement.
+
+To check a multithreaded build with the default geometry, load the Geant4
+environment and run the following command from the source directory. Omit
+`HIDRA_TEST_HP=1` to skip the optional neutron HP check.
+
+```bash
+HIDRA_SIMULATION=build/DREMTubes HIDRA_TEST_HP=1 python3 tests/test_run_metadata.py
+```
 
 ## Output variables
 
