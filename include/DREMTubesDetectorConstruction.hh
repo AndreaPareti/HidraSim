@@ -21,6 +21,7 @@
 
 //Includers from C++
 //
+#include <map>
 #include <vector>
 #include <string>
 
@@ -84,6 +85,7 @@ class DREMTubesDetectorConstruction : public G4VUserDetectorConstruction {
 
         G4double GetTubeRadius() const { return fTubeRadius; }
         G4double GetPackingFactor() const;
+        const std::map<std::string, std::string>& GetMaterials() const { return fMaterials; }
         G4double GetConstructedXshift() const { return fConstructedXshift; }
         G4double GetConstructedYshift() const { return fConstructedYshift; }
         G4double GetConstructedOrzrot() const { return fConstructedOrzrot; }
@@ -128,6 +130,7 @@ class DREMTubesDetectorConstruction : public G4VUserDetectorConstruction {
                             G4double lx, ly; std::string pvName; };
         std::vector<ModulePlacement> fModulePlacements;
         std::vector<FiberLocal> fFiberLocals;
+        std::map<std::string, std::string> fMaterials;
         G4double fTubeRadius{1.*mm}; //tube radius, for row/column binning tolerance
         G4double fModuleX{0.}, fModuleY{0.}; //module footprint (width,height), for tower map
         //Write the per-fiber CSV to fFiberMapPath (called once, master thread).

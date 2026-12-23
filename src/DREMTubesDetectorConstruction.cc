@@ -273,6 +273,21 @@ G4VPhysicalVolume* DREMTubesDetectorConstruction::DefineVolumes() {
     G4Material* CladCherMaterial = G4Material::GetMaterial("Fluorinated_Polymer");
     G4Material* LeakCounterScinMaterial = nistManager->FindOrBuildMaterial("G4_POLYSTYRENE");
 
+    // Keep the names from the same material assignments used to build the volumes.
+    fMaterials = {
+        {"absorber", absorberMaterial->GetName()},
+        {"scintillating_fiber_core", ScinMaterial->GetName()},
+        {"scintillating_fiber_cladding", CherMaterial->GetName()},
+        {"cherenkov_fiber_core", CherMaterial->GetName()},
+        {"cherenkov_fiber_cladding", CladCherMaterial->GetName()},
+        {"world", defaultMaterial->GetName()}
+    };
+    if (LeakageCounterIn) fMaterials["leakage_scintillator"] = LeakCounterScinMaterial->GetName();
+    if (PreShowerIn) {
+        fMaterials["preshower_absorber"] = LeadMaterial->GetName();
+        fMaterials["preshower_scintillator"] = PSScinMaterial->GetName();
+    }
+
     auto invisibleAttr = new G4VisAttributes();
     invisibleAttr->SetVisibility(false);
 

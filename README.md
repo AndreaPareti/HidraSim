@@ -71,10 +71,39 @@ for each job.
 | `command_line` | Original argument array, including the executable and explicitly supplied options. |
 | `macro_path` | Value of `-m` as supplied, or `null` for interactive sessions. |
 | `commands_through_run_start` | Geant4 command history through the current `/run/beamOn`, including nested macro commands and seed settings. The original macro text and RNG state are omitted. |
+| `random` | Master random engine, initial seed inputs and their source. |
+| `beam` | General Particle Source (GPS) settings for each source at run start. |
 | `output.save_primary_direction` | Whether the ROOT tree includes `PrimaryDirX`, `PrimaryDirY` and `PrimaryDirZ`. |
-| `geometry` | Module and fibre dimensions, packing factor, maps, orientation, counters and constructed alignment. |
-| `physics` | Selected reference list, optical process activation, active cross-section providers and data libraries. |
+| `geometry` | Module and fibre dimensions, packing factor, maps, orientation, counters, constructed alignment and material names. |
+| `physics` | Selected reference physics list, runtime dataset versions and production cuts. |
 | `signal_helper_defaults` | Birks constant, PMT and SiPM photoelectron yields and attenuation lengths from the fast signal calculations. |
+
+### Seeds and primary beam
+
+`random.engine` names the master engine. `random.initial_seeds` records the
+latest `/random/setSeeds` inputs using Geant4's integer conversion. An engine
+may use only some of these inputs. Without a seed command, the array holds the
+single seed reported by the engine. After `/random/resetEngineFrom`, the array
+is `null` until the next seed command. `random.seed_source` identifies the
+command or the engine. Consecutive runs can share these initial seeds while
+the random stream advances. Replaying a later run in isolation may require
+the engine state and worker configuration.
+
+`beam.sources` lists the configured GPS sources in index order. Each entry
+includes intensity, particle identity, particles per vertex, energy, angular
+and position distribution types, and the source centre in mm. Monoenergetic
+and Gaussian beams include `energy_GeV`, with `sigma_GeV` for a Gaussian.
+A planar direction is a unit vector. Rectangular half-widths are in local
+x and y order. The snapshot includes settings inherited from earlier runs.
+For specialized distributions, consult the command history for additional
+settings such as spectrum files or beam divergence.
+
+`geometry.materials` records the assigned Geant4 names for the absorber,
+fibre cores and claddings, world and installed scintillator counters.
+The geometry includes glass and silicon volumes at the fibre ends. The fast
+readout estimates signals from fibre interactions, so the material summary
+omits the SiPM window and sensor. The order of `geometry.sipm_modules` maps
+tower IDs to the corresponding blocks of `VectorSignals` and `VectorSignalsCher`.
 
 ### Counter inventory
 
@@ -101,35 +130,45 @@ they can return to the preshower.
 
 ### Physics provenance
 
-Look up a particle by name in `physics.cross_sections`. Each entry gives the
-PDG ID and active electromagnetic and hadronic processes on the master.
-Combined gamma and neutron processes expose their accessible subprocesses.
-Hadronic `providers` follow Geant4 registration order, with later applicable
-entries taking priority. Electromagnetic providers are the registered models.
-`physics.optical_photon_processes` reports optical activation separately.
+`physics.reference_list` identifies the selected Geant4 physics list.
+`physics.datasets` maps each available dataset name to its version string.
+The writer reads versions from runtime directory names such as `G4NDL4.7.1`
+and honors dataset path overrides. It skips missing directories and names
+without a recognizable version. A listed dataset may be available even if
+no interaction in the run uses it.
 
-A provider's `dataset` links to `physics.datasets` when the external library is
-known. The value is `null` for built-in or unverified associations. Use
-`geant4_version` to identify the implementation release. The inventory describes
-the configuration at run start. The choice at a particular interaction can
-depend on particle energy and target material.
+`physics.production_cuts_mm` gives the world region's range cuts for gamma,
+electron, positron and proton production. Regions in the detector geometry
+with their own cuts appear by name under `physics.region_production_cuts_mm`.
 
-For each data library, `expected_version` comes from the Geant4 installation
-reported to CMake. The writer checks initialized physics paths, individual
-dataset environment variables, `GEANT4_DATA_DIR` and the installation path.
-`available` means the directory exists. The runtime `version` comes from its
-standard name, such as `G4PARTICLEXS4.1`, and is `null` for an unavailable or
-unrecognized directory. Directory names do not verify file contents or prove
-that a particular run used the data.
-
-This excerpt shows selected fields for a default geometry and one neutron process.
+This excerpt shows a run with the default geometry and Geant4 11.5.0.
 
 ```json
 {
   "command_line": ["./DREMTubes", "-m", "run.mac", "-t", "2"],
   "macro_path": "run.mac",
-  "geant4_version": "$Name: geant4-11-02-patch-02 [MT]$",
+  "geant4_version": "$Name: geant4-11-05 [MT]$",
+  "random": {
+    "engine": "MixMaxRng", "seed_source": "/random/setSeeds", "initial_seeds": [1234, 5678]
+  },
+  "beam": {
+    "flat_sampling": false,
+    "multiple_vertex": false,
+    "sources": [{
+      "particle": "pi-", "pdg_id": -211, "particles_per_vertex": 1, "intensity": 1.0,
+      "energy_distribution": "Mono", "energy_GeV": 0.3,
+      "angular_distribution": "planar", "direction": [0, 0, 1],
+      "position_distribution": "Point", "centre_mm": [0, 0, -3500]
+    }]
+  },
   "geometry": {
+    "materials": {
+      "absorber": "Steel304",
+      "scintillating_fiber_core": "Polystyrene",
+      "scintillating_fiber_cladding": "PMMA",
+      "cherenkov_fiber_core": "PMMA",
+      "cherenkov_fiber_cladding": "Fluorinated_Polymer"
+    },
     "backscatter_enabled": true,
     "counters": {
       "included": ["lateral_leakage", "tail_catcher", "lateral_truth_leakage",
@@ -144,19 +183,20 @@ This excerpt shows selected fields for a default geometry and one neutron proces
   },
   "physics": {
     "reference_list": "FTFP_BERT",
-    "cross_sections": {
-      "neutron": {
-        "pdg_id": 2112,
-        "processes": [{
-          "name": "neutronInelastic", "type": "Hadronic",
-          "models": ["FTFP", "BertiniCascade"],
-          "providers": [{"name": "G4NeutronInelasticXS", "dataset": "G4PARTICLEXS"}]
-        }]
-      }
-    },
+    "production_cuts_mm": {"gamma": 1.0, "electron": 1.0, "positron": 1.0, "proton": 1.0},
     "datasets": {
-      "G4PARTICLEXS": {"environment_variable": "G4PARTICLEXSDATA",
-                       "expected_version": "4.0", "version": "4.0", "available": true}
+      "G4ABLA": "3.3",
+      "G4CHANNELING": "2.0",
+      "G4EMLOW": "9.0",
+      "G4ENSDFSTATE": "3.0",
+      "G4INCL": "1.3",
+      "G4NDL": "4.7.1",
+      "G4PARTICLEXS": "4.2",
+      "G4PII": "1.3",
+      "G4SAIDDATA": "2.0",
+      "PhotonEvaporation": "6.1.2",
+      "RadioactiveDecay": "6.1.4",
+      "RealSurface": "2.2"
     }
   }
 }
