@@ -92,6 +92,8 @@ for simulation jobs.
 
 Each run writes a ROOT file named `DREMTubesout_Run<runID>.root`. The output ntuple is named `DREMTubesout` and is filled once per event. Values are written in Geant4 internal units, so energies are in MeV and positions or distances are in mm unless stated otherwise. Signal variables are simulated detected photoelectron counts, abbreviated as p.e.
 
+Add `/hidra/output/savePrimaryDirection true` to the macro before `/run/initialize` to save `PrimaryDirX`, `PrimaryDirY`, and `PrimaryDirZ`. These are the components of the primary momentum unit vector at generation in global coordinates. The branches are disabled by default. When an event has multiple primaries, the branches describe the first particle of the first primary vertex. An event without a primary particle or with a primary at zero momentum stores `(0, 0, 0)`. With this option enabled, let the run action open the ROOT file. A file opened with `/analysis/openFile` before the first run causes a fatal error.
+
 ### Detector-response parameters
 
 The parameters controlling the simulated detector response are not stored in the output ntuple. They are defined in the source code and can be changed before recompiling:
@@ -111,9 +113,10 @@ The parameters controlling the simulated detector response are not stored in the
 | `EnergyCher` | MeV | Total energy deposited in Cherenkov fiber volumes. It is accumulated step-by-step in Cherenkov fiber volumes. |
 | `NofPMTCherDet` | p.e. | Total Cherenkov signal detected in PMT-readout towers. It is the event sum of all entries in `VecCPMT`. |
 | `NofPMTScinDet` | p.e. | Total scintillation signal detected in PMT-readout towers. It is the event sum of all entries in `VecSPMT`. |
-| `EnergyDepCalo` | MeV | Energy deposited in the calorimeter. It is the sum of `VecTowerE` (steel tubes, fiber cladding and core of all towers) plus the energy deposited in the air of the calorimeter structure (gaps between the tubes inside the modules and the `Calorimeter`/`CalorimeterBox` envelopes; about 0.5 MeV for a 20 GeV electron). The world volume, preshower volumes, leakage counters (`leakbox`) and truth-leakage absorber volumes are excluded. Invisible energy and energy escaping the detector (see `EscapedEnergyl`, `EscapedEnergyd`) are not included. |
+| `EnergyDepCalo` | MeV | Energy deposited in the calorimeter. It is the sum of `VecTowerE` (steel tubes, fiber cladding and core of all towers) plus the energy deposited in the air of the calorimeter structure (gaps between the tubes inside the modules and the `Calorimeter`/`CalorimeterBox` envelopes; about 0.5 MeV for a 20 GeV electron). The world volume, preshower volumes, leakage counters (`leakbox`), truth-leakage absorber volumes, and the backscattering detector plane (`truthLeakFront`) are excluded. Invisible energy and energy escaping the detector (see `EscapedEnergyl`, `EscapedEnergyd`, `BackscatterEnergy`) are not included. |
 | `PrimaryParticleEnergy` | MeV | Kinetic energy of the primary particle, saved from the primary track at its first step. |
 | `PrimaryPDGID` | dimensionless | PDG particle ID of the primary particle. |
+| `BackscatterEnergy` | MeV | Sum of the kinetic energies of all tracks crossing the backscattering detector plane `truthLeakFront` moving upstream along the calorimeter axis, regardless of particle species. The kinetic energy is evaluated at the boundary crossing, and each track is killed after being counted. |
 | `EscapedEnergyl` | MeV | Sum of kinetic energies of tracks entering the lateral truth-leakage absorber volume `leakageabsorberl`; the track is killed after being counted. |
 | `EscapedEnergyd` | MeV | Sum of kinetic energies of tracks entering the longitudinal/downstream truth-leakage absorber volume `leakageabsorberd`; the track is killed after being counted. |
 | `PSEnergy` | MeV | Total energy deposited in the preshower scintillator and lead volumes (if included in the simulation inside include/DREMTubesGeoPar.hh). |
@@ -141,6 +144,7 @@ The vector lengths depend on the geometry selected in `include/DREMTubesGeoPar.h
 | `PreShowerIn` | Enables or disables construction of the preshower volumes. If disabled, `PSEnergy` remains zero. |
 | `LeakageCounterIn` | Enables or disables construction of the `leakbox` leakage counters. If disabled, `VecLeakCounter` is still created but remains zero. |
 | `TruthLeakageIn` | Enables or disables the truth-leakage absorber volumes used by `EscapedEnergyl` and `EscapedEnergyd`. If disabled, those variables remain zero. |
+| `BackscatterIn` | Enables or disables the backscattering detector plane (`truthLeakFront`) used by `BackscatterEnergy`. If disabled, `BackscatterEnergy` remains zero. **Note**: if the backscattering detector is active and `PreShowerIn` is enabled, the PreShower detector won't measure the contribution of backscattered particles, since they are killed before reaching the PreShower counter. |
 | `moduleZ` | Longitudinal length of each calorimeter module and of the fibers inside it. |
 | `irot` | Selects the orientation used when placing the module grid; it swaps the module x/y footprint used for calorimeter sizing and module placement. |
 

@@ -20,8 +20,6 @@ class DREMTubesSignalHelper {
 
     private:
 
-        static DREMTubesSignalHelper* instance;
-
 		const G4double fScinPEPerMeV = 9.5;
 		const G4double fCherPEPerPhoton = 0.153;
 		const G4double fk_B = 0.126; //Birks constant

@@ -46,6 +46,7 @@ DREMTubesEventAction::DREMTubesEventAction()
     //EscapedEnergy(0.),
     EscapedEnergyl(0.),
     EscapedEnergyd(0.),
+    BackscatterEnergy(0.),
     PSEnergy(0.),
     VectorSignals(0.),
     VectorSignalsCher(0.),
@@ -92,6 +93,7 @@ void DREMTubesEventAction::BeginOfEventAction(const G4Event*) {
     //EscapedEnergy = 0.;
     EscapedEnergyl = 0.;
     EscapedEnergyd = 0.;
+    BackscatterEnergy = 0.;
     PSEnergy = 0.;
 
     VectorSignals.clear();
@@ -111,7 +113,7 @@ void DREMTubesEventAction::BeginOfEventAction(const G4Event*) {
 
 }
 
-void DREMTubesEventAction::EndOfEventAction(const G4Event* ) {
+void DREMTubesEventAction::EndOfEventAction(const G4Event* event) {
 
     G4AnalysisManager* analysisManager = G4AnalysisManager::Instance();
 
@@ -144,6 +146,9 @@ void DREMTubesEventAction::EndOfEventAction(const G4Event* ) {
     analysisManager->FillNtupleDColumn(ColumnId("EnergyCher"), EnergyCher);
     analysisManager->FillNtupleDColumn(ColumnId("PSEnergy"), PSEnergy);
 
+    //Backscattering
+    analysisManager->FillNtupleDColumn(ColumnId("BackscatterEnergy"), BackscatterEnergy);    
+
     //Leakage energy (l = lateral, d = longitudinal)
     analysisManager->FillNtupleDColumn(ColumnId("EscapedEnergyl"), EscapedEnergyl);
     analysisManager->FillNtupleDColumn(ColumnId("EscapedEnergyd"), EscapedEnergyd);
@@ -153,6 +158,15 @@ void DREMTubesEventAction::EndOfEventAction(const G4Event* ) {
     analysisManager->FillNtupleDColumn(ColumnId("NofPMTCherDet"), NofCherDet);
     analysisManager->FillNtupleDColumn(ColumnId("NofSiPMScinDet"), NofPheSciSiPM);
     analysisManager->FillNtupleDColumn(ColumnId("NofSiPMCherDet"), NofPheCerSiPM);
+    if (fSavePrimaryDirection) {
+        const auto* vertex = event->GetPrimaryVertex();
+        const auto* primary = vertex ? vertex->GetPrimary() : nullptr;
+        const auto direction = primary && primary->GetTotalMomentum() > 0.
+            ? primary->GetMomentumDirection() : G4ThreeVector();
+        analysisManager->FillNtupleDColumn(ColumnId("PrimaryDirX"), direction.x());
+        analysisManager->FillNtupleDColumn(ColumnId("PrimaryDirY"), direction.y());
+        analysisManager->FillNtupleDColumn(ColumnId("PrimaryDirZ"), direction.z());
+    }
     analysisManager->AddNtupleRow();
     //Vector entries in ntuple are automatically filled
 

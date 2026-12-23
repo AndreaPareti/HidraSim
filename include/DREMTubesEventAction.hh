@@ -27,6 +27,7 @@ class DREMTubesEventAction : public G4UserEventAction {
         //Constructor
         //
         DREMTubesEventAction();
+        void SetSavePrimaryDirection(G4bool value) { fSavePrimaryDirection = value; }
         //De-constructor
         //
         virtual ~DREMTubesEventAction();
@@ -44,6 +45,7 @@ class DREMTubesEventAction : public G4UserEventAction {
         //void AddEscapedEnergy(G4double escapedenergy);
         void AddEscapedEnergyl(G4double escapedenergy);
         void AddEscapedEnergyd(G4double escapedenergy);
+        void AddBackscatterEnergy(G4double energy);
         void AddPSEnergy(G4double de);
 
         //Save vectors in ntuple
@@ -83,6 +85,7 @@ class DREMTubesEventAction : public G4UserEventAction {
     //
 
     private:
+        G4bool fSavePrimaryDirection = false;
         G4double  EnergyScin; //Energy in scintillating fibers
         G4double  EnergyCher; //Energy in Cherenkov fibers
         G4int     NofCherDet; //Number of Cherenkov p.e. detected
@@ -95,6 +98,7 @@ class DREMTubesEventAction : public G4UserEventAction {
         //G4double  EscapedEnergy; //Energy deposited in leakage absorber
         G4double  EscapedEnergyl; //Energy deposited in leakage lateral absorber
         G4double  EscapedEnergyd; //Energy deposited in leakage longitudinal absorber
+        G4double BackscatterEnergy; //Energy from backscattering particles
 	G4double  PSEnergy;
 
         //Vector of SiPMs filled with scintillating signals
@@ -130,6 +134,9 @@ inline void DREMTubesEventAction::AddEscapedEnergyl(G4double escapedenergy){
 }
 inline void DREMTubesEventAction::AddEscapedEnergyd(G4double escapedenergy){
     EscapedEnergyd += escapedenergy;
+}
+inline void DREMTubesEventAction::AddBackscatterEnergy(G4double energy){
+    BackscatterEnergy += energy;
 }
 inline void DREMTubesEventAction::SavePrimaryPDGID(G4int pdgid){
     PrimaryPDGID = pdgid;

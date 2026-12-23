@@ -21,6 +21,7 @@
 #endif
 #include "G4UImanager.hh"
 #include "G4UIcommand.hh"
+#include "G4GenericMessenger.hh"
 #include "FTFP_BERT.hh"
 #include "Randomize.hh"
 #include "G4VisExecutive.hh"
@@ -104,7 +105,14 @@ int main(int argc, char** argv) {
 
     runManager->SetUserInitialization(new DREMTubesPhysicsList(custom_pl, FullOptic ));
   
-    auto actionInitialization = new DREMTubesActionInitialization( DetConstruction, FullOptic );
+    G4bool savePrimaryDirection = false;
+    G4GenericMessenger outputMessenger(nullptr, "/hidra/output/", "HidraSim output settings");
+    auto& directionCommand = outputMessenger.DeclareProperty(
+        "savePrimaryDirection", savePrimaryDirection, "Save the initial primary direction in the ROOT ntuple");
+    directionCommand.SetStates(G4State_PreInit);
+    directionCommand.SetToBeBroadcasted(false);
+
+    auto actionInitialization = new DREMTubesActionInitialization( DetConstruction, FullOptic, savePrimaryDirection );
     runManager->SetUserInitialization(actionInitialization);
   
     // Initialize visualization
@@ -118,9 +126,10 @@ int main(int argc, char** argv) {
 
     // Process macro or start UI session
     //
+    int exitCode = 0;
     if ( macro.size() ) { //macro card mode
         G4String command = "/control/execute ";
-        UImanager->ApplyCommand(command+macro);
+        exitCode = UImanager->ApplyCommand(command+macro) != 0 ? 1 : 0;
     }
     else  { //start UI session  
     //UImanager->ApplyCommand("/control/execute DREMTubes_init_vis.mac");
@@ -141,6 +150,7 @@ int main(int argc, char** argv) {
     delete visManager;
     delete runManager;
 
+    return exitCode;
 }
 
 //**************************************************
