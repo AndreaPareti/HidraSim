@@ -15,9 +15,10 @@
 
 //Constructor
 //
-DREMTubesActionInitialization::DREMTubesActionInitialization( DREMTubesDetectorConstruction* detConstruction, const G4bool FullOptic )
+DREMTubesActionInitialization::DREMTubesActionInitialization( DREMTubesDetectorConstruction* detConstruction, const G4bool FullOptic, const G4bool& savePrimaryDirection )
     : G4VUserActionInitialization(),
     fFullOptic( FullOptic ),
+    fSavePrimaryDirection( savePrimaryDirection ),
     fDetConstruction( detConstruction )		
 {}
 
@@ -30,7 +31,7 @@ DREMTubesActionInitialization::~DREMTubesActionInitialization() {}
 void DREMTubesActionInitialization::BuildForMaster() const {
     
     auto eventAction = new DREMTubesEventAction;
-    SetUserAction( new DREMTubesRunAction( eventAction ) );
+    SetUserAction( new DREMTubesRunAction( eventAction, fSavePrimaryDirection ) );
 
 }
 
@@ -40,7 +41,7 @@ void DREMTubesActionInitialization::Build() const {
   
     SetUserAction(new DREMTubesPrimaryGeneratorAction);
     auto eventAction = new DREMTubesEventAction;
-    SetUserAction(new DREMTubesRunAction( eventAction ));
+    SetUserAction(new DREMTubesRunAction( eventAction, fSavePrimaryDirection ));
     SetUserAction(eventAction);
     SetUserAction(new DREMTubesSteppingAction(eventAction, fDetConstruction, fFullOptic));
 

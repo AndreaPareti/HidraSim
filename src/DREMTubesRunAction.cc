@@ -26,9 +26,10 @@
 
 //Define constructor
 //
-DREMTubesRunAction::DREMTubesRunAction( DREMTubesEventAction* eventAction )
+DREMTubesRunAction::DREMTubesRunAction( DREMTubesEventAction* eventAction, const G4bool& savePrimaryDirection )
     : G4UserRunAction(),
-      fEventAction( eventAction ){
+      fEventAction( eventAction ),
+      fSavePrimaryDirection( savePrimaryDirection ){
 
     //print event number per each event (default, can be overwritten with macro)
     //
@@ -48,7 +49,7 @@ DREMTubesRunAction::DREMTubesRunAction( DREMTubesEventAction* eventAction )
 
     //Define ntuple structure
     //
-    analysisManager->CreateNtuple("DREMTubesout", "DREMTubesoutput");
+    fNtupleId = analysisManager->CreateNtuple("DREMTubesout", "DREMTubesoutput");
 
     //Helpers to create the columns of the ntuple:
     //  addD / addI: scalar column (double / int), filled by name in EventAction
@@ -101,7 +102,6 @@ DREMTubesRunAction::DREMTubesRunAction( DREMTubesEventAction* eventAction )
     addV("VecSPMT", fEventAction->GetVecSPMT());
     addV("VecCPMT", fEventAction->GetVecCPMT());
     addV("VecLeakCounter", fEventAction->GetVecLeakCounter());
-    analysisManager->FinishNtuple();
 
 }
 
@@ -126,6 +126,21 @@ void DREMTubesRunAction::BeginOfRunAction( const G4Run* Run )  {
     //Open output file, one per Run
     //
     auto analysisManager = G4AnalysisManager::Instance();
+    // Finalize the schema after the macro has set the output options.
+    if (!fNtupleFinished) {
+        fEventAction->SetSavePrimaryDirection(fSavePrimaryDirection);
+        if (fSavePrimaryDirection) {
+            if (analysisManager->IsOpenFile()) {
+                G4Exception("DREMTubesRunAction::BeginOfRunAction", "HidraOutput", FatalException,
+                            "Remove /analysis/openFile from the macro and let the run action open the ROOT file when saving the primary direction.");
+            }
+            for (const char* name : {"PrimaryDirX", "PrimaryDirY", "PrimaryDirZ"}) {
+                fEventAction->SetColumnId(name, analysisManager->CreateNtupleDColumn(fNtupleId, name));
+            }
+        }
+        analysisManager->FinishNtuple(fNtupleId);
+        fNtupleFinished = true;
+    }
     std::string runnumber = std::to_string( Run->GetRunID() );
     G4String outputfile = "DREMTubesout_Run"+runnumber+".root";
     if (!analysisManager->OpenFile(outputfile)) {

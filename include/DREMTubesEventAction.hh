@@ -27,6 +27,7 @@ class DREMTubesEventAction : public G4UserEventAction {
         //Constructor
         //
         DREMTubesEventAction();
+        void SetSavePrimaryDirection(G4bool value) { fSavePrimaryDirection = value; }
         //De-constructor
         //
         virtual ~DREMTubesEventAction();
@@ -84,6 +85,7 @@ class DREMTubesEventAction : public G4UserEventAction {
     //
 
     private:
+        G4bool fSavePrimaryDirection = false;
         G4double  EnergyScin; //Energy in scintillating fibers
         G4double  EnergyCher; //Energy in Cherenkov fibers
         G4int     NofCherDet; //Number of Cherenkov p.e. detected

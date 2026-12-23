@@ -29,7 +29,9 @@ class DREMTubesActionInitialization : public G4VUserActionInitialization {
     public:
         //Constructor
         //
-        DREMTubesActionInitialization(DREMTubesDetectorConstruction*, const G4bool FullOptic );
+        // The macro setting must outlive the action initialization and run actions.
+        DREMTubesActionInitialization(DREMTubesDetectorConstruction*, const G4bool FullOptic, const G4bool& savePrimaryDirection );
+        DREMTubesActionInitialization(DREMTubesDetectorConstruction*, G4bool, const G4bool&&) = delete;
         virtual ~DREMTubesActionInitialization();
 
         virtual void BuildForMaster() const;
@@ -38,6 +40,7 @@ class DREMTubesActionInitialization : public G4VUserActionInitialization {
     private:
 
         G4bool fFullOptic;
+        const G4bool& fSavePrimaryDirection;
 
 	DREMTubesDetectorConstruction* fDetConstruction;
 

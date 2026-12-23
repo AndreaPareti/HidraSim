@@ -12,6 +12,13 @@
 /tbgeo/horizrot 2.5 deg
 /tbgeo/vertrot 2.5 deg
 #
+# Uncomment to save the generated primary direction in the ROOT output
+#/hidra/output/savePrimaryDirection true
+#
+# Uncomment to export the fiber and tower geometry maps as CSV files
+#/tbgeo/fibermap fibers.csv
+#/tbgeo/towermap towers.csv
+#
 # Initialize kernel
 /run/initialize
 #

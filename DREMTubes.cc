@@ -20,6 +20,7 @@
 #endif
 #include "G4UImanager.hh"
 #include "G4UIcommand.hh"
+#include "G4GenericMessenger.hh"
 #include "FTFP_BERT.hh"
 #include "Randomize.hh"
 #include "G4VisExecutive.hh"
@@ -103,7 +104,14 @@ int main(int argc, char** argv) {
 
     runManager->SetUserInitialization(new DREMTubesPhysicsList(custom_pl, FullOptic ));
   
-    auto actionInitialization = new DREMTubesActionInitialization( DetConstruction, FullOptic );
+    G4bool savePrimaryDirection = false;
+    G4GenericMessenger outputMessenger(nullptr, "/hidra/output/", "HidraSim output settings");
+    auto& directionCommand = outputMessenger.DeclareProperty(
+        "savePrimaryDirection", savePrimaryDirection, "Save the initial primary direction in the ROOT ntuple");
+    directionCommand.SetStates(G4State_PreInit);
+    directionCommand.SetToBeBroadcasted(false);
+
+    auto actionInitialization = new DREMTubesActionInitialization( DetConstruction, FullOptic, savePrimaryDirection );
     runManager->SetUserInitialization(actionInitialization);
   
     // Initialize visualization
