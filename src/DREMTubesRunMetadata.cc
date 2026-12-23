@@ -4,14 +4,13 @@
 #include "DREMTubesRunMetadata.hh"
 #include "DREMTubesDetectorConstruction.hh"
 #include "DREMTubesPhysicsList.hh"
+#include "DREMTubesPhysicsMetadata.hh"
 #include "DREMTubesSignalHelper.hh"
 
 #ifdef DREMTUBES_HAS_GIT_VERSION
 #include "DREMTubesGitVersion.hh"
 #endif
 
-#include "G4OpticalPhoton.hh"
-#include "G4ProcessManager.hh"
 #include "G4Run.hh"
 #include "G4RunManager.hh"
 #include "G4SystemOfUnits.hh"
@@ -115,29 +114,6 @@ Json GetGeometry(const DREMTubesDetectorConstruction& detector)
         {"leakage_counter_layers", NofLeakCounterLayers},
         {"module_map", modflag},
         {"sipm_modules", SiPMMod}
-    };
-}
-
-Json GetPhysics(const DREMTubesPhysicsList& physics)
-{
-    // Report registered processes, rather than a separate configuration flag
-    // that may not describe the process manager used by Geant4.
-    const auto* manager = G4OpticalPhoton::Definition()->GetProcessManager();
-    Json opticalProcesses = Json::array();
-    if (manager) {
-        const auto* processes = manager->GetProcessList();
-        for (int index = 0; index < processes->size(); ++index) {
-            const auto* process = (*processes)[index];
-            if (process->GetProcessType() != fOptical) continue;
-            opticalProcesses.push_back({
-                {"name", std::string(process->GetProcessName())},
-                {"active", manager->GetProcessActivation(index)}
-            });
-        }
-    }
-    return {
-        {"reference_list", std::string(physics.GetReferenceListName())},
-        {"optical_photon_processes", opticalProcesses}
     };
 }
 

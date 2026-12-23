@@ -55,6 +55,18 @@ add_dependencies(DREMTubes DREMTubesGitVersion)
 target_include_directories(DREMTubes PRIVATE "${PROJECT_BINARY_DIR}/generated")
 target_compile_definitions(DREMTubes PRIVATE DREMTUBES_HAS_GIT_VERSION)
 
+# Geant4 exports its data libraries as name, environment variable and install path.
+# Keep the expected installation separate from the directories selected at runtime.
+set(dataset_rows "")
+foreach(dataset IN LISTS Geant4_DATASETS)
+  file(TO_CMAKE_PATH "${Geant4_DATASET_${dataset}_PATH}" dataset_path)
+  string(APPEND dataset_rows
+    "  {\"${dataset}\", \"${Geant4_DATASET_${dataset}_ENVVAR}\", \"${dataset_path}\"},\n")
+endforeach()
+file(GENERATE OUTPUT "${PROJECT_BINARY_DIR}/generated/DREMTubesDatasets.inc"
+  CONTENT "${dataset_rows}")
+target_compile_definitions(DREMTubes PRIVATE DREMTUBES_HAS_DATASET_LIST)
+
 # Copy all scripts to the build directory 
 #
 set(DREMTubes_SCRIPTS
