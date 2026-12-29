@@ -59,14 +59,22 @@ The project targets a standalone Geant4 simulation of the Dual-Readout tubes-bas
 Each `/run/beamOn` writes a JSON file beside the ROOT file, replacing the
 `.root` extension with `.metadata.json`. The default is
 `DREMTubesout_Run<runID>.metadata.json`. If a macro opens `results/mu1.root`,
-the metadata goes to `results/mu1.metadata.json`. The master writes it before
-processing events and renames the temporary file atomically. A write failure
-stops the run. Use distinct filenames or directories to avoid overwriting runs.
+the metadata goes to `results/mu1.metadata.json`. The master writes the run
+settings before processing events and updates the timing fields after writing
+and closing the ROOT file. Both writes use an atomic rename. If the process
+stops before the update, `end_time` and `elapsed_time_s` remain `null`.
+A metadata write failure is fatal. Use distinct filenames or directories to
+avoid overwriting runs.
 
 | JSON field | Contents |
 | --- | --- |
 | `schema_version`, `run_id`, `requested_events`, `threads` | Schema version 1, run identifier, requested event count and worker count. |
-| `software`, `geant4_version` | Git commit, edits to tracked files and Geant4 release. CMake refreshes Git information on each build. Unknown values are `null`. |
+| `software` | Git commit and edits to tracked files. CMake refreshes Git information on each build. Unknown values are `null`. |
+| `start_time`, `end_time` | UTC timestamps with one-second precision, e.g. `2026-12-29 14:32:15 UTC`. |
+| `elapsed_time_s` | Seconds from the start of metadata collection through ROOT file closure, measured with a steady clock and including fractional seconds. |
+| `hostname` | Hostname of the machine running the simulation, or `null` if unavailable. |
+| `geant4_version_compile_time` | Version string from the Geant4 headers used to build HidraSim. |
+| `geant4_version_runtime` | Version banner from the Geant4 kernel running the simulation. Its format differs from the header string even for the same release. |
 | `command_line`, `macro_path`, `commands_through_run_start` | Original arguments, `-m` path or `null`, and commands through this run start, including nested macros. |
 | `random` | Master engine, initial seed inputs and seed source. |
 | `physics` | Reference list, available dataset versions and production cuts. |

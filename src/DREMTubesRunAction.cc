@@ -8,7 +8,6 @@
 //Includers from project files
 //
 #include "DREMTubesRunAction.hh"
-#include "DREMTubesRunMetadata.hh"
 #include "DREMTubesEventAction.hh"
 
 //Includers from Geant4
@@ -155,7 +154,7 @@ void DREMTubesRunAction::BeginOfRunAction( const G4Run* Run )  {
     if (IsMaster()) {
         try {
             // A macro may already have opened a file with a different name.
-            hidra_run_metadata::Write(*Run, fSavePrimaryDirection, analysisManager->GetFileName());
+            fRunRecord.Begin(*Run, fSavePrimaryDirection, analysisManager->GetFileName());
         } catch (const std::exception& error) {
             G4ExceptionDescription message;
             message << "Cannot write metadata for run " << Run->GetRunID() << ": " << error.what();
@@ -165,7 +164,7 @@ void DREMTubesRunAction::BeginOfRunAction( const G4Run* Run )  {
     }
 }
 
-void DREMTubesRunAction::EndOfRunAction( const G4Run* ) {
+void DREMTubesRunAction::EndOfRunAction( const G4Run* Run ) {
 
     auto analysisManager = G4AnalysisManager::Instance();
 
@@ -174,8 +173,19 @@ void DREMTubesRunAction::EndOfRunAction( const G4Run* ) {
     if (!written || !closed) {
         G4Exception("DREMTubesRunAction::EndOfRunAction", "HidraROOT002",
                     FatalException, written ? "Cannot close ROOT output" : "Cannot write ROOT output");
+        return;
     }
 
+    if (IsMaster()) {
+        try {
+            fRunRecord.Finish();
+        } catch (const std::exception& error) {
+            G4ExceptionDescription message;
+            message << "Cannot finalize metadata for run " << Run->GetRunID() << ": " << error.what();
+            G4Exception("DREMTubesRunAction::EndOfRunAction", "RunMetadataWrite",
+                        FatalException, message);
+        }
+    }
 }
 
 //**************************************************

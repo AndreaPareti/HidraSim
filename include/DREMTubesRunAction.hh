@@ -12,6 +12,7 @@
 
 //Includers from Geant4
 //
+#include "DREMTubesRunMetadata.hh"
 #include "G4UserRunAction.hh"
 #include "globals.hh"
 
@@ -40,6 +41,7 @@ class DREMTubesRunAction : public G4UserRunAction {
         const G4bool& fSavePrimaryDirection;
         G4int fNtupleId;
         G4bool fNtupleFinished = false;
+        hidra_run_metadata::RunRecord fRunRecord;
 
 };
 

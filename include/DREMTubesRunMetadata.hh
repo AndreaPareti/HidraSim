@@ -1,6 +1,9 @@
 #ifndef DREMTUBES_RUN_METADATA_HH
 #define DREMTUBES_RUN_METADATA_HH
 
+#include <nlohmann/json.hpp>
+
+#include <chrono>
 #include <string>
 #include <vector>
 
@@ -11,8 +14,19 @@ namespace hidra_run_metadata {
     void Initialize(const std::vector<std::string>& arguments, const std::string& macro,
                     const std::string& physicsList);
 
-    // Called once by the master RunAction, before processing this run's events.
-    void Write(const G4Run& run, bool savePrimaryDirection, const std::string& rootFile);
+    // The master retains the run-start snapshot until the ROOT file is closed.
+    class RunRecord {
+    public:
+        void Begin(const G4Run& run, bool savePrimaryDirection, const std::string& rootFile);
+        void Finish();
+
+    private:
+        void Write() const;
+
+        std::chrono::steady_clock::time_point start;
+        std::string filename;
+        nlohmann::json metadata;
+    };
 }
 
 #endif

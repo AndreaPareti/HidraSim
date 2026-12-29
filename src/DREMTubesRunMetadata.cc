@@ -24,15 +24,19 @@
 #endif
 #include "Randomize.hh"
 
-#include <nlohmann/json.hpp>
-
+#include <chrono>
 #include <cstdlib>
+#include <ctime>
 #include <filesystem>
 #include <fstream>
 #include <limits>
 #include <sstream>
 #include <stdexcept>
 #include <string>
+
+#if defined(__unix__) || defined(__APPLE__)
+#include <unistd.h>
+#endif
 
 namespace {
 
@@ -42,6 +46,23 @@ namespace fs = std::filesystem;
 Json commandLine = Json::array();
 Json macroPath = nullptr;
 std::string referenceList;
+
+std::string UtcNow()
+{
+    using Clock = std::chrono::system_clock;
+    const auto now = Clock::to_time_t(Clock::now());
+    std::tm utc{};
+#ifdef _WIN32
+    if (gmtime_s(&utc, &now) != 0) throw std::runtime_error("cannot get UTC time");
+#else
+    if (!gmtime_r(&now, &utc)) throw std::runtime_error("cannot get UTC time");
+#endif
+    char timestamp[32];
+    if (!std::strftime(timestamp, sizeof(timestamp), "%Y-%m-%d %H:%M:%S UTC", &utc)) {
+        throw std::runtime_error("cannot format UTC time");
+    }
+    return timestamp;
+}
 
 Json GetSoftware()
 {
@@ -53,6 +74,18 @@ Json GetSoftware()
     }
 #endif
     return software;
+}
+
+Json GetHostname()
+{
+#if defined(__unix__) || defined(__APPLE__)
+    char hostname[256] = {};
+    if (gethostname(hostname, sizeof(hostname)) == 0 &&
+        hostname[0] != '\0' && hostname[sizeof(hostname) - 1] == '\0') {
+        return hostname;
+    }
+#endif
+    return nullptr;
 }
 
 std::vector<std::string> GetCommands()
@@ -238,21 +271,29 @@ void hidra_run_metadata::Initialize(const std::vector<std::string>& arguments, c
     G4UImanager::GetUIpointer()->SetMaxHistSize(std::numeric_limits<int>::max());
 }
 
-void hidra_run_metadata::Write(const G4Run& run, bool savePrimaryDirection, const std::string& rootFile)
+void hidra_run_metadata::RunRecord::Begin(const G4Run& run, bool savePrimaryDirection,
+                                          const std::string& rootFile)
 {
+    start = std::chrono::steady_clock::now();
+    const auto startTime = UtcNow();
     const auto* manager = G4RunManager::GetRunManager();
     const auto* detector = dynamic_cast<const DREMTubesDetectorConstruction*>(manager->GetUserDetectorConstruction());
     if (!detector) throw std::runtime_error("cannot read HidraSim run configuration");
 
     const auto commands = GetCommands();
-    const Json metadata = {
+    metadata = {
         {"schema_version", 1},
         {"software", GetSoftware()},
-        {"geant4_version", std::string(G4Version)},
+        {"hostname", GetHostname()},
+        {"geant4_version_compile_time", std::string(G4Version)},
+        {"geant4_version_runtime", std::string(manager->GetVersionString())},
         {"command_line", commandLine},
         {"macro_path", macroPath},
         {"output", {{"save_primary_direction", savePrimaryDirection}}},
         {"run_id", run.GetRunID()},
+        {"start_time", startTime},
+        {"end_time", nullptr},
+        {"elapsed_time_s", nullptr},
         {"threads", manager->GetNumberOfThreads()},
         {"requested_events", manager->GetNumberOfEventsToBeProcessed()},
         {"commands_through_run_start", commands},
@@ -263,11 +304,24 @@ void hidra_run_metadata::Write(const G4Run& run, bool savePrimaryDirection, cons
     };
 
     if (rootFile.empty()) throw std::runtime_error("missing ROOT output filename");
-    const auto filename = fs::path(rootFile).replace_extension(".metadata.json").string();
+    filename = fs::path(rootFile).replace_extension(".metadata.json").string();
+    Write();
+    G4cout << "DREMTubes-> Run metadata: " << filename << G4endl;
+}
+
+void hidra_run_metadata::RunRecord::Finish()
+{
+    const std::chrono::duration<double> elapsed = std::chrono::steady_clock::now() - start;
+    metadata["end_time"] = UtcNow();
+    metadata["elapsed_time_s"] = elapsed.count();
+    Write();
+}
+
+void hidra_run_metadata::RunRecord::Write() const
+{
     std::ofstream output(filename + ".tmp");
     output.exceptions(std::ios::failbit | std::ios::badbit);
     output << metadata.dump(2) << '\n';
     output.close();
     fs::rename(filename + ".tmp", filename);
-    G4cout << "DREMTubes-> Run metadata: " << filename << G4endl;
 }
