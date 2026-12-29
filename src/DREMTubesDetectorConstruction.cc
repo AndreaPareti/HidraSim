@@ -11,6 +11,7 @@
 //
 #include "DREMTubesDetectorConstruction.hh"
 #include "DREMTubesGeoMessenger.hh"
+#include "DREMTubesSignalHelper.hh"
 
 //Includers from Geant4
 //
@@ -438,7 +439,7 @@ G4VPhysicalVolume* DREMTubesDetectorConstruction::DefineVolumes() {
           0., 0., 0., 0.,
           0., 0., 0., 0. };
 
-    ScinMaterial->GetIonisation()->SetBirksConstant(0.126*mm/MeV);
+    ScinMaterial->GetIonisation()->SetBirksConstant(DREMTubesSignalHelper::GetBirksConstant());
 
     MPTScin -> AddProperty("FASTCOMPONENT", photonEnergy, Scin_FAST, ENTRIES, true);
     MPTScin -> AddProperty("SLOWCOMPONENT", photonEnergy, Scin_SLOW, ENTRIES, true);

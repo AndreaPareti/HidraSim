@@ -15,6 +15,7 @@
 //
 #include "globals.hh"
 #include "G4Step.hh"
+#include "G4SystemOfUnits.hh"
 
 class DREMTubesSignalHelper {
 
@@ -22,7 +23,7 @@ class DREMTubesSignalHelper {
 
 		const G4double fScinPEPerMeV = 9.5;
 		const G4double fCherPEPerPhoton = 0.153;
-		const G4double fk_B = 0.126; //Birks constant
+		static constexpr G4double fk_B = 0.126 * CLHEP::mm / CLHEP::MeV;
 		const G4double fSAttenuationLength = 367.0*CLHEP::cm; // from TB24 data
 		const G4double fCAttenuationLength = 380.9*CLHEP::cm; // from TB24 data
 		//const G4double fSAttenuationLength = 191.6*CLHEP::cm; // from TB23 data
@@ -36,7 +37,7 @@ class DREMTubesSignalHelper {
     public:
 
     	static DREMTubesSignalHelper* Instance();
-        G4double GetBirksConstant() const { return fk_B; }
+        static constexpr G4double GetBirksConstant() { return fk_B; }
         G4double GetScinPEPerMeV() const { return fScinPEPerMeV; }
         G4double GetCherPEPerPhoton() const { return fCherPEPerPhoton; }
         G4double GetScinAttenuationLength() const { return fSAttenuationLength; }
